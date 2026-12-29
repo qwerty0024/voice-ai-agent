@@ -1,21 +1,19 @@
-# Database Demonstration Guide (PostgreSQL + MongoDB)
+# Database Demonstration Guide (PostgreSQL 16 + MongoDB 7)
 
-> **Honest Local Environment Status:** Live PostgreSQL and MongoDB demonstrations could **not** be executed on this machine because none of the required tools/services are installed:
-> - `docker`: NOT FOUND
-> - `psql` / `pg_isready`: NOT FOUND
-> - `mongod` / `mongosh`: NOT FOUND
+> **Verified Live Environment:** Both databases are running locally via Docker Compose (`docker compose up -d`), bound strictly to `127.0.0.1` (never exposed publicly):
+> - **PostgreSQL 16** (`voice_agent-postgres-dev`, `postgres:16-alpine` on `127.0.0.1:5432`, DB `voice_agent_scheduler`)
+> - **MongoDB 7** (`voice_agent-mongodb-dev`, `mongo:7` on `127.0.0.1:27017`, DB `voice_agent_voice_logs`)
 >
-> All live DB tests in `tests/test_phase3_scheduling.py` and `tests/test_phase4_live_services.py` are cleanly **skipped** (never falsely marked as passed). All schemas, `$jsonSchema` validators, and query contracts are verified offline in unit tests.
+> All live database tests pass (`78 passed, 0 failed, 0 skipped`).
 
 ---
 
 ## 1. Reproducible Local Startup (`docker-compose.yml`)
 
-Once Docker Desktop is installed locally, start both databases bound strictly to `127.0.0.1`:
-
 ```powershell
 # Start local PostgreSQL 16 + MongoDB 7 (localhost-only ports)
 docker compose up -d
+docker compose ps
 
 # Initialize PostgreSQL schema & seed mock data
 $env:PYTHONPATH = "src"
@@ -25,24 +23,24 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m voice_agent.db.mongodb.init_mongo
 
 # Run live PostgreSQL & MongoDB integration tests
-.\.venv\Scripts\python.exe -m pytest tests/test_phase4_live_services.py -v
+.\.venv\Scripts\python.exe -B -m pytest tests/test_phase4_live_services.py -v -p no:cacheprovider
 ```
 
 ---
 
-## 2. PostgreSQL Schema & Required Demonstrations
+## 2. PostgreSQL Schema & Verified Live Output
 
 Schema file: [`src/voice_agent/db/postgres/schema.sql`](../src/voice_agent/db/postgres/schema.sql)
 
-Tables implemented:
-1. `customers` (with `do_not_call` flag and partial index)
-2. `technicians` (`skills[]`, `service_zones[]`, `max_daily_slots = 4`)
-3. `visits` (service appointments & status checks)
-4. `schedules` (authoritative slot ledger with double-booking prevention)
-5. `waiting_list` (priority queue with temporary hold/offer expiry fields)
-6. `call_responses` (multi-event log per `call_id`)
+Tables implemented & seeded row counts (verified live):
+1. `customers`: `14` rows (includes `do_not_call` flag and partial index)
+2. `technicians`: `3` rows (`skills[]`, `service_zones[]`, `max_daily_slots = 4`)
+3. `visits`: `10` rows (service appointments & status checks)
+4. `schedules`: `10` rows (authoritative slot ledger with double-booking prevention)
+5. `waiting_list`: `4` rows (priority queue with temporary hold/offer expiry fields)
+6. `call_responses`: `2` rows (multi-event log per `call_id`; grows on live simulator calls)
 
-### Query A — List Tomorrow's Schedule by Technician
+### Query A — List Tomorrow's Schedule by Technician (Executed Live)
 
 ```sql
 SELECT
@@ -64,7 +62,22 @@ WHERE s.scheduled_date = DATE '2026-12-30'
 ORDER BY t.technician_id, s.slot_code;
 ```
 
-### Query B — Verify Same Technician Slot Cannot Be Booked Twice
+**Actual Live Output (10 rows):**
+
+| `technician_id` | `technician_name` | `scheduled_date` | `slot_code` | `schedule_status` | `visit_id` | `customer_name` | `appliance_type` | `visit_status` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `TECH-001` | Rajesh Sharma | `2026-12-30` | `SLOT_1` | `booked` | `VISIT-001` | Aarav Mehta | AC | `scheduled` |
+| `TECH-001` | Rajesh Sharma | `2026-12-30` | `SLOT_2` | `booked` | `VISIT-002` | Priya Verma | Refrigerator | `scheduled` |
+| `TECH-001` | Rajesh Sharma | `2026-12-30` | `SLOT_3` | `booked` | `VISIT-003` | Rohan Kulkarni | Washing Machine | `scheduled` |
+| `TECH-001` | Rajesh Sharma | `2026-12-30` | `SLOT_4` | `booked` | `VISIT-004` | Neha Gupta | AC | `scheduled` |
+| `TECH-002` | Vikram Nair | `2026-12-30` | `SLOT_1` | `booked` | `VISIT-005` | Karthik Reddy | Washing Machine | `scheduled` |
+| `TECH-002` | Vikram Nair | `2026-12-30` | `SLOT_2` | `booked` | `VISIT-006` | Ananya Iyer | Water Purifier | `scheduled` |
+| `TECH-002` | Vikram Nair | `2026-12-30` | `SLOT_3` | `booked` | `VISIT-007` | Siddharth Joshi | Microwave | `scheduled` |
+| `TECH-003` | Anil Deshmukh | `2026-12-30` | `SLOT_1` | `booked` | `VISIT-008` | Meera Banerjee | Geyser | `scheduled` |
+| `TECH-003` | Anil Deshmukh | `2026-12-30` | `SLOT_2` | `booked` | `VISIT-009` | Imran Sheikh | AC | `scheduled` |
+| `TECH-003` | Anil Deshmukh | `2026-12-30` | `SLOT_3` | `booked` | `VISIT-010` | Sneha Patil | Refrigerator | `scheduled` |
+
+### Query B — Double-Booking Prevention & Transaction Rollback (Verified Live)
 
 Enforced by the partial unique index in `schema.sql`:
 
@@ -74,44 +87,64 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_schedules_active_technician_slot
     WHERE schedule_status IN ('booked', 'held', 'in_progress', 'completed');
 ```
 
-Reproducible negative test (raises PostgreSQL `unique_violation` / SQLSTATE `23505`):
-
-```sql
--- Attempting to book TECH-001 on 2026-12-30 SLOT_1 a second time:
-INSERT INTO schedules (technician_id, scheduled_date, slot_code, visit_id, schedule_status)
-VALUES ('TECH-001', DATE '2026-12-30', 'SLOT_1', 'VISIT-002', 'booked');
--- Expected error: ERROR: duplicate key value violates unique constraint "uq_schedules_active_technician_slot"
-```
+- **Double-booking negative test:** Inserting a second active row for `('TECH-001', '2026-12-30', 'SLOT_1')` raises PostgreSQL `UniqueViolation` (SQLSTATE `23505`) on `uq_schedules_active_technician_slot`.
+- **Transaction rollback test:** A failing `reschedule_visit_tx('VISIT-005', ...)` rolls back cleanly, leaving `('VISIT-005', 'TECH-002', 'SLOT_1', 'scheduled')` untouched.
 
 ---
 
-## 3. MongoDB Collections, Validation & Required Demonstrations
+## 3. MongoDB Collections, Validation & Verified Live Output
 
 Schema definitions: [`src/voice_agent/db/mongodb/collections.py`](../src/voice_agent/db/mongodb/collections.py)
 
-Collections implemented with `validationLevel: "strict"`:
-- `transcripts`
-- `extracted_details`
-- `decision_logs`
-- `human_handoffs`
+Collections implemented with `validationLevel: "strict"` and verified live document counts:
+- `transcripts`: `5` documents
+- `extracted_details`: `5` documents
+- `decision_logs`: `4` documents
+- `human_handoffs`: `3` documents
 
-### Representative Mock Transcript Document
+### Saved Live Documents (Sampled from `voice_agent_voice_logs`)
 
-```javascript
-db.transcripts.insertOne({
-  call_id: "CALL-DEMO-001",
-  visit_id: "VISIT-001",
-  customer_id: "CUST-001",
-  language_detected: "hi",
-  turns: [
-    { speaker: "agent", text: "Namaste, kya kal subah ki AC service confirmed hai?", timestamp: new Date() },
-    { speaker: "customer", text: "AC से जलने की बदबू आ रही है", timestamp: new Date() }
-  ],
-  created_at: new Date()
-});
+**`transcripts` sample:**
+```json
+{
+  "call_id": "LIVE-MONGO-TEST-001",
+  "visit_id": "VISIT-001",
+  "customer_id": "CUST-001",
+  "language_detected": "en",
+  "full_transcript": "customer: confirm",
+  "turns": [{ "speaker": "customer", "text": "confirm" }]
+}
 ```
 
-### Query C — Retrieve Cases Sent to Human Review
+**`extracted_details` sample:**
+```json
+{
+  "call_id": "LIVE-MONGO-TEST-001",
+  "visit_id": "VISIT-001",
+  "customer_id": "CUST-001",
+  "prompt_version": "v1",
+  "extraction_model": "test",
+  "needs_clarification": false,
+  "extracted_info": { "intent": "confirm" }
+}
+```
+
+**`decision_logs` sample (written from live UI simulator):**
+```json
+{
+  "call_id": "CALL-UI-B66FC7",
+  "visit_id": "VISIT-001",
+  "customer_id": "CUST-001",
+  "action": "confirm_appointment",
+  "assigned_technician_id": "TECH-001",
+  "assigned_date": "2026-12-30",
+  "assigned_slot_code": "SLOT_1",
+  "reason": "Confirmed VISIT-001 with TECH-001 at SLOT_1.",
+  "requires_human": false
+}
+```
+
+### Query C — Retrieve Cases Sent to Human Review (Executed Live)
 
 ```javascript
 db.human_handoffs.find(
@@ -120,10 +153,24 @@ db.human_handoffs.find(
 ).sort({ severity: 1, created_at: -1 });
 ```
 
-### Verify Schema Validation Rejects Malformed Documents
+**Actual Live Output:**
+```json
+[
+  {
+    "handoff_id": "HO-LIVE-TEST-001",
+    "call_id": "LIVE-MONGO-TEST-001",
+    "visit_id": "VISIT-001",
+    "reason_code": "safety_hazard",
+    "severity": "critical",
+    "status": "open"
+  }
+]
+```
+
+### Strict Schema Validation Check (Verified Live)
 
 ```javascript
-// Missing required fields or invalid enum value raises WriteError (code 121: Document failed validation):
+// Missing required fields or invalid enum value raises WriteError (code 121):
 db.human_handoffs.insertOne({ handoff_id: "BAD-001", severity: "unknown_level" });
-// Expected error: MongoServerError: Document failed validation
+// Verified error: MongoServerError / WriteError code=121 (Document failed validation)
 ```

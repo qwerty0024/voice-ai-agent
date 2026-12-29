@@ -94,3 +94,28 @@ All eight original scenarios from the **"AI/ML Intern Assignment: Voice AI Agent
 - **Scheduling Consequence:** Customer excluded from automated outbound calls and waiting-list auto-offers.
 - **Human Handoff:** No.
 - **Result:** **PASS**
+
+
+---
+
+## Live Multilingual LLM Extraction Verification (Gemini `gemini-3.5-flash-lite`)
+
+Unlike the deterministic scripted extractor used in CI above, the three cases below were executed as **genuine live LangChain API calls** via `build_langchain_extractor(provider="gemini", model_name="gemini-3.5-flash-lite")` and `safe_extract_customer_info()` using the real `ExtractedCustomerInfo` Pydantic schema (no API key printed or stored in repo).
+
+| Case | Language | Latency | Result | `language_detected` | `intent` (`confidence`) | `appliance_type` & Issue | Date / Slot / Vague | Landmark | `missing_fields` / `needs_clarification` |
+| --- | --- | ---: | :---: | :---: | --- | --- | --- | --- | --- |
+| **Live EN** | English | `4973 ms` | **PASS** | `en` | `reschedule` (`1.0`, secondary: `report_new_issue`) | `AC` — `"AC is not cooling properly since yesterday"` | `2026-12-31`, `SLOT_3`, `is_vague_time=false` | `"near Metro Gate 2"` | `[]` / `false` |
+| **Live HI** | Hindi (Devanagari) | `3389 ms` | **PASS** | `hi` | `report_new_issue` (`0.95`, secondary: `reschedule`) | `Washing Machine` — `"Loud noise and water leakage from washing machine"` | `null`, `null`, `"कल शाम को"`, `is_vague_time=true` | `"शिव मंदिर के पास"` | `["preferred_date", "preferred_slot_code"]` / `true` |
+| **Live Hinglish** | Hinglish | `1451 ms` | **PASS** | `hinglish` | `confirm` (`1.0`, secondary: `report_new_issue`) | `Refrigerator` — `"Refrigerator is not cooling"` | `null`, `SLOT_4`, `"17:00-19:00"`, `is_vague_time=false` | `"Apollo Hospital"` | `[]` / `false` |
+
+### Exact Live Input Utterances
+
+- **Live EN:** `"My AC is not cooling properly since yesterday. Please reschedule my visit to tomorrow 2026-12-31 SLOT_3 (14:30-16:30). Landmark is near Metro Gate 2."`
+- **Live HI:** `"मेरी वॉशिंग मशीन से बहुत तेज़ आवाज़ आ रही है और पानी लीक हो रहा है। कृपया कल शाम को आ जाइए, मेरा लैंडमार्क शिव मंदिर के पास है।"`
+- **Live Hinglish:** `"Bhaiya mera fridge cooling nahi kar raha hai, please SLOT_4 17:00-19:00 mein confirm kar do, Apollo Hospital ke paas rehta hoon."`
+
+### Live Error-Handling Evidence
+
+- **Live invalid API key (`gemini-3.5-flash-lite`, `524 ms`):** `ok=False`, `mode="fallback_human_review"`, `requires_human_review=True`, `error_type="ChatGoogleGenerativeAIError"` (`400 API_KEY_INVALID`, secret redacted).
+- **Live prompt-tuning catch:** An earlier run on Hindi returned `preferred_date="tomorrow"` (`ValidationError`), which `safe_extract_customer_info()` safely escalated to human review. Updating the system prompt to restrict `preferred_date` to ISO `YYYY-MM-DD` (leaving relative words in `preferred_time_text`) resolved it cleanly (`3/3` passing).
+- **Model deprecation note:** `gemini-2.0-flash` and `gemini-2.5-flash` returned `404 NotFound`; `gemini-3.8-flash` timed out (`504 DeadlineExceeded`); `gemini-3.5-flash-lite` succeeded reliably in `1.4–5.0s`.

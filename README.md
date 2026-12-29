@@ -4,7 +4,7 @@
 
 An internship project built with **Python 3.12, LangGraph, LangChain, Pydantic, PostgreSQL, MongoDB**, and a zero-dependency **Balanced 3D + Premium SaaS** web console.
 
-> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, the web UI, and **live Docker PostgreSQL 16 + MongoDB 7 databases** are verified (**77 passed, 1 skipped, 0 failed** across two consecutive runs). Only remote OpenAI API and LangSmith tracing remain unconfigured locally.
+> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, the web UI, **live Docker PostgreSQL 16 + MongoDB 7 databases**, and **real remote LangSmith APAC traces** are verified (**78 passed, 0 failed, 0 skipped**). Only `OPENAI_API_KEY` remains unconfigured locally, so the UI simulator uses the labeled deterministic demo extractor.
 
 ---
 
@@ -118,19 +118,34 @@ docs/                         # Assumptions, DB design, testing report, demo scr
 
 ---
 
+### Why PostgreSQL and MongoDB?
+
+This project intentionally uses **both** databases because booking state and voice conversation logs have fundamentally different access and consistency needs:
+
+| Concern | PostgreSQL 16 (`voice_agent_scheduler`) | MongoDB 7 (`voice_agent_voice_logs`) |
+| --- | --- | --- |
+| **Role** | **Single source of truth** for bookings, technicians, slots, waiting-list holds, and `do_not_call` flags | **Document & audit store** for multilingual transcripts, extracted details, decision logs, and human handoffs |
+| **Why chosen** | Requires strict relational foreign keys, ACID transactions (atomic reschedule & waiting-list accept/rollback), and partial unique index `uq_schedules_active_technician_slot` to guarantee zero double bookings | Conversation turns, extracted Pydantic fields, and escalation payloads vary in shape across languages and workflow branches; `$jsonSchema` strict validation enforces shape while keeping nested turns easy to query and store |
+
+---
+
 ## Documentation Index
 
+- [docs/assignment_compliance_matrix.md](docs/assignment_compliance_matrix.md) — Strict audit of every original assignment requirement
+- [docs/assignment_test_cases.md](docs/assignment_test_cases.md) — Verification report for all 8 original scenarios
+- [docs/database_demonstration.md](docs/database_demonstration.md) — Verified live PostgreSQL 16 & MongoDB 7 queries and output
+- [docs/integration_design.md](docs/integration_design.md) — One-page architecture diagram (APIs, webhooks, DB tables, failure handling)
 - [docs/assumptions.md](docs/assumptions.md) — 4-slot capacity, status semantics, do-not-call policy
 - [docs/database_design.md](docs/database_design.md) — PostgreSQL ER diagram, unique-slot guards, MongoDB `$jsonSchema`
 - [docs/testing_report.md](docs/testing_report.md) — Full Phase 1–6 test matrix (mock vs real LangGraph vs live DB)
-- [docs/langsmith_traces.md](docs/langsmith_traces.md) — LangSmith configuration status & ready-to-run verification script
-- [docs/demo_script.md](docs/demo_script.md) — Step-by-step live demonstration script
+- [docs/langsmith_traces.md](docs/langsmith_traces.md) — Verified remote LangSmith APAC traces (1 success + 1 failure)
+- [docs/demo_script.md](docs/demo_script.md) — Time-boxed 3-minute demonstration script
 
 ---
 
 ## Known Limitations
 
-1. **Live databases verified locally:** Docker Desktop (`WSL 2`) runs `postgres:16-alpine` (`127.0.0.1:5432`) and `mongo:7` (`127.0.0.1:27017`). All 6 live PostgreSQL & MongoDB tests pass repeatably.
-2. **LLM & LangSmith unconfigured:** `OPENAI_API_KEY` and `LANGSMITH_API_KEY` are not configured in `.env`; the UI simulator uses the labeled deterministic demo extractor (`demo_deterministic`) and local structured traces (`local_structured_log`).
+1. **Live databases & LangSmith verified:** Docker Desktop (`WSL 2`) runs `postgres:16-alpine` (`127.0.0.1:5432`) and `mongo:7` (`127.0.0.1:27017`), and LangSmith APAC traces (`voice-ai-agent`) are verified. All **78** automated tests pass with **0 skipped**.
+2. **OpenAI API key unconfigured:** `OPENAI_API_KEY` is not configured in `.env`; live English/Hindi OpenAI model calls are not yet verified, and the UI simulator uses the labeled deterministic demo extractor (`demo_deterministic`).
 3. **No real telephony:** Push-to-Talk uses the browser's optional **Web Speech API** where supported, with full text-only fallback. No Twilio/SIP/external STT-TTS service is connected.
 4. **3D orb attribution:** Inspired by *Reactive Orb* by vladkolokolnikov (**CC BY 4.0**) on [Spline Community](https://app.spline.design/community/file/306ca2a5-d1ab-46ac-a27c-198575c82db0). Implemented locally with WebGL SDF raymarching (zero external CDN fetches).

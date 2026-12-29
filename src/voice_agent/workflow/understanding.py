@@ -9,13 +9,22 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from typing import Any, Protocol
+
+from pydantic import ValidationError
 
 from voice_agent.models.customer import ExtractedCustomerInfo
 from voice_agent.models.intent import CustomerIntent
 from voice_agent.workflow.responses import get_response_message
 
 LOW_CONFIDENCE_THRESHOLD: float = 0.65
+SUPPORTED_LLM_PROVIDERS: tuple[str, ...] = ("openai", "gemini")
+DEFAULT_LLM_MODELS: dict[str, str] = {
+    "openai": "gpt-4o-mini",
+    "gemini": "gemini-3.5-flash-lite",
+}
+DEFAULT_LLM_TIMEOUT_SECONDS: float = 20.0
 
 MULTILINGUAL_EXTRACTION_SYSTEM_PROMPT = """You are a multilingual information extraction assistant for Home Appliance Service.
 Extract structured customer appointment details from English, Hindi (Devanagari),
@@ -25,7 +34,8 @@ Rules:
 - Populate `intent_result` accurately (confirm, cancel, reschedule, faq_question, do_not_call, safety_emergency, request_human, report_new_issue, request_callback, unknown).
 - Extract `appliance_details` (appliance type, problem/issue summary, symptoms) if mentioned.
 - Extract `landmark` (and `address_notes`) if mentioned.
-- Extract `preferred_date`, `preferred_slot_code` (SLOT_1 09:00-11:00, SLOT_2 11:30-13:30, SLOT_3 14:30-16:30, SLOT_4 17:00-19:00), and `preferred_time_text`.
+- Extract `preferred_date` ONLY as an explicit ISO `YYYY-MM-DD` date (never words like "tomorrow" or "kal" — put relative phrases in `preferred_time_text` and leave `preferred_date` null).
+- Extract `preferred_slot_code` (SLOT_1 09:00-11:00, SLOT_2 11:30-13:30, SLOT_3 14:30-16:30, SLOT_4 17:00-19:00) and `preferred_time_text`.
 - Set `is_vague_time=True` if the customer gave an imprecise time (e.g., "shaam ko", "kal subah kabhi bhi", "evening", "later", "anytime") without an exact slot window.
 - Set `safety_flags` whenever the customer mentions burning smell, smoke, sparks, fire, gas leak, electric shock, or short circuit (in ANY language, e.g., "jalne ki boo", "dhua", "spark", "current lag raha hai").
 - Do NOT invent missing details or prices. List missing required fields in `missing_fields`.
@@ -72,42 +82,167 @@ def is_vague_time_phrase(text: str | None) -> bool:
     return any(re.search(pattern, lowered) for pattern in _VAGUE_TIME_PATTERNS)
 
 
+def _normalize_provider(provider: str | None) -> str:
+    raw = (provider or os.getenv("VOICE_AGENT_LLM_PROVIDER", "openai")).strip().lower()
+    if raw in ("google", "google_genai", "google-genai", "gemini"):
+        return "gemini"
+    return raw
+
+
+def _sanitize_error_message(message: str) -> str:
+    """Strip potential API keys or tokens from error messages before logging/returning."""
+    cleaned = re.sub(r"(sk-[A-Za-z0-9_\-]{10,}|AIza[0-9A-Za-z_\-]{15,})", "[REDACTED]", message)
+    return cleaned[:240]
+
+
+@dataclass(frozen=True)
+class ExtractionAttemptResult:
+    """Structured outcome for safe live LLM extraction with explicit fallback metadata."""
+
+    ok: bool
+    mode: str
+    extracted_info: ExtractedCustomerInfo | None
+    requires_human_review: bool
+    error_type: str | None = None
+    error_message: str | None = None
+
+
 def build_langchain_extractor(
     model_name: str | None = None,
     provider: str | None = None,
+    timeout: float | None = None,
 ) -> StructuredExtractorProtocol:
     """Lazily construct a real LangChain structured-output extractor.
 
     Reads provider/model/credentials strictly from environment variables (never hardcoded):
-      - `VOICE_AGENT_LLM_PROVIDER` (default: `openai`)
-      - `VOICE_AGENT_LLM_MODEL` (default: `gpt-4o-mini`)
-      - `OPENAI_API_KEY` (required when provider is `openai`)
+      - `VOICE_AGENT_LLM_PROVIDER`: `openai` (default) or `gemini`
+      - `VOICE_AGENT_LLM_MODEL`: overrides provider default (`gpt-4o-mini` / `gemini-2.0-flash`)
+      - `VOICE_AGENT_LLM_TIMEOUT`: optional request timeout in seconds (default `20.0`)
+      - `OPENAI_API_KEY` (when provider is `openai`)
+      - `GEMINI_API_KEY` or `GOOGLE_API_KEY` (when provider is `gemini`)
     """
-    chosen_provider = (provider or os.getenv("VOICE_AGENT_LLM_PROVIDER", "openai")).strip().lower()
-    if chosen_provider != "openai":
+    chosen_provider = _normalize_provider(provider)
+    if chosen_provider not in SUPPORTED_LLM_PROVIDERS:
         raise RuntimeError(
             f"Unsupported VOICE_AGENT_LLM_PROVIDER='{chosen_provider}'. "
-            "Supported provider in Phase 2 is 'openai'. "
+            f"Supported providers are {SUPPORTED_LLM_PROVIDERS}. "
             "Inject a custom fake/adapter extractor for tests."
         )
 
-    api_key = os.getenv("OPENAI_API_KEY")
+    env_timeout = os.getenv("VOICE_AGENT_LLM_TIMEOUT")
+    chosen_timeout = (
+        float(timeout)
+        if timeout is not None
+        else (float(env_timeout) if env_timeout else DEFAULT_LLM_TIMEOUT_SECONDS)
+    )
+    chosen_model = (
+        model_name
+        or os.getenv("VOICE_AGENT_LLM_MODEL")
+        or DEFAULT_LLM_MODELS[chosen_provider]
+    )
+
+    if chosen_provider == "openai":
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError(
+                "Missing OPENAI_API_KEY environment variable. Set it in `.env` "
+                "(never hardcode API keys) or switch VOICE_AGENT_LLM_PROVIDER=gemini "
+                "or inject a fake LLM extractor for tests."
+            )
+        try:
+            from langchain_openai import ChatOpenAI
+        except ImportError as exc:
+            raise RuntimeError(
+                "langchain-openai is not installed. Run `pip install -r requirements.txt`."
+            ) from exc
+
+        llm = ChatOpenAI(model=chosen_model, temperature=0.0, timeout=chosen_timeout)
+        return llm.with_structured_output(ExtractedCustomerInfo)
+
+    # Gemini provider
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError(
-            "Missing OPENAI_API_KEY environment variable. Set it in `.env` "
-            "(never hardcode API keys) or inject a fake LLM extractor for tests."
+            "Missing GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable. Set it in `.env` "
+            "(never hardcode API keys) or switch VOICE_AGENT_LLM_PROVIDER=openai "
+            "or inject a fake LLM extractor for tests."
         )
-
     try:
-        from langchain_openai import ChatOpenAI
+        from langchain_google_genai import ChatGoogleGenerativeAI
     except ImportError as exc:
         raise RuntimeError(
-            "langchain-openai is not installed. Run `pip install -r requirements.txt`."
+            "langchain-google-genai is not installed. Run `pip install -r requirements.txt`."
         ) from exc
 
-    chosen_model = model_name or os.getenv("VOICE_AGENT_LLM_MODEL", "gpt-4o-mini")
-    llm = ChatOpenAI(model=chosen_model, temperature=0.0)
+    llm = ChatGoogleGenerativeAI(
+        model=chosen_model,
+        google_api_key=api_key,
+        temperature=0.0,
+        timeout=chosen_timeout,
+        max_retries=1,
+    )
     return llm.with_structured_output(ExtractedCustomerInfo)
+
+
+def safe_extract_customer_info(
+    transcript: str,
+    preferred_language: str = "en",
+    *,
+    extractor: StructuredExtractorProtocol | None = None,
+    provider: str | None = None,
+    model_name: str | None = None,
+    timeout: float | None = None,
+) -> ExtractionAttemptResult:
+    """Invoke structured extraction and convert failures into safe human-review fallbacks.
+
+    Never exposes API keys in error messages. Distinguishes live extraction success
+    from timeout, authentication, missing-key, and malformed-output failures.
+    """
+    chosen_provider = _normalize_provider(provider)
+    chosen_model = (
+        model_name
+        or os.getenv("VOICE_AGENT_LLM_MODEL")
+        or DEFAULT_LLM_MODELS.get(chosen_provider, "unknown")
+    )
+    try:
+        runnable = (
+            extractor
+            if extractor is not None
+            else build_langchain_extractor(
+                model_name=model_name,
+                provider=provider,
+                timeout=timeout,
+            )
+        )
+        messages = build_extraction_messages(transcript, preferred_language=preferred_language)
+        raw_extracted = runnable.invoke(messages)
+        if not isinstance(raw_extracted, ExtractedCustomerInfo):
+            raw_extracted = ExtractedCustomerInfo.model_validate(raw_extracted)
+        checked = apply_post_extraction_checks(raw_extracted, transcript)
+        return ExtractionAttemptResult(
+            ok=True,
+            mode=f"live:{chosen_provider}/{chosen_model}" if extractor is None else "injected_extractor",
+            extracted_info=checked,
+            requires_human_review=False,
+        )
+    except (ValidationError, ValueError, TypeError) as exc:
+        return ExtractionAttemptResult(
+            ok=False,
+            mode="fallback_human_review",
+            extracted_info=None,
+            requires_human_review=True,
+            error_type=type(exc).__name__,
+            error_message=_sanitize_error_message(f"Malformed or incomplete model output: {exc}"),
+        )
+    except (TimeoutError, RuntimeError, Exception) as exc:
+        return ExtractionAttemptResult(
+            ok=False,
+            mode="fallback_human_review",
+            extracted_info=None,
+            requires_human_review=True,
+            error_type=type(exc).__name__,
+            error_message=_sanitize_error_message(str(exc)),
+        )
 
 
 def build_extraction_messages(transcript: str, preferred_language: str = "en") -> list[dict[str, str]]:

@@ -360,12 +360,21 @@ class VoiceAgentUIBackend:
 
             self.llm_mode = "demo_deterministic"
             extractor: Any = _DemoDeterministicExtractor()
-            if os.getenv("OPENAI_API_KEY", "").strip():
-                try:
-                    extractor = build_langchain_extractor()
-                    self.llm_mode = f"live:{os.getenv('VOICE_AGENT_LLM_PROVIDER', 'openai')}/{os.getenv('VOICE_AGENT_LLM_MODEL', 'gpt-4o-mini')}"
-                except Exception:
-                    self.llm_mode = "demo_deterministic"
+            env_provider = os.getenv("VOICE_AGENT_LLM_PROVIDER", "").strip().lower()
+            has_openai = bool(os.getenv("OPENAI_API_KEY", "").strip())
+            has_gemini = bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip())
+            selected_provider = env_provider or ("openai" if has_openai else ("gemini" if has_gemini else ""))
+            if selected_provider in ("openai", "gemini", "google", "google_genai"):
+                normalized = "gemini" if selected_provider in ("google", "google_genai", "gemini") else "openai"
+                has_key = has_openai if normalized == "openai" else has_gemini
+                if has_key:
+                    default_model = "gpt-4o-mini" if normalized == "openai" else "gemini-3.5-flash-lite"
+                    chosen_model = os.getenv("VOICE_AGENT_LLM_MODEL", "").strip() or default_model
+                    try:
+                        extractor = build_langchain_extractor(provider=normalized, model_name=chosen_model)
+                        self.llm_mode = f"live:{normalized}/{chosen_model}"
+                    except Exception:
+                        self.llm_mode = "demo_deterministic"
 
             self.pipeline = VoiceAgentSystemPipeline(
                 scheduling_engine=self.engine,
@@ -406,9 +415,9 @@ class VoiceAgentUIBackend:
                     "status": "active" if self.llm_mode.startswith("live:") else "fallback",
                     "mode": self.llm_mode,
                     "detail": (
-                        "Live OpenAI structured extraction configured."
+                        f"Live structured extraction configured ({self.llm_mode})."
                         if self.llm_mode.startswith("live:")
-                        else "OPENAI_API_KEY not configured; using labeled deterministic demo extractor."
+                        else "No live LLM API key configured (OPENAI_API_KEY / GEMINI_API_KEY); using labeled deterministic demo extractor."
                     ),
                 },
                 {

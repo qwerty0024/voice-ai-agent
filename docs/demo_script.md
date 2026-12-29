@@ -1,45 +1,48 @@
-# Voice AI Agent — Demonstration Script
+# Voice AI Agent — 3-Minute Demonstration Script
 
-Use this 5-minute walkthrough to demonstrate every capability cleanly.
+Use this time-boxed **3-minute** walkthrough to demonstrate the full Voice AI Agent system clearly and honestly.
 
-## Start the App
+## Pre-Demo Start
+
 ```powershell
-Set-Location "voice-ai-agent"
+Set-Location "C:\Users\Sushanth\voice ai agent"
 $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m voice_agent.ui.server
 ```
-Open `http://127.0.0.1:8000`.
 
-## Walkthrough Steps
+Open **`http://127.0.0.1:8000`**.
 
-1. **Public Landing Page (`#landing`)**
-   - Highlight the dark midnight-black / electric-blue aesthetic and the live WebGL 3D AI core with orbital rings and subtle particles.
-   - Click **Enter Dashboard**.
+---
 
-2. **Admin Overview (`#overview`)**
-   - Show the clean light-theme SaaS layout, collapsible sidebar (`‹` / `›`), `3×2` KPI grid (`12` daily slots, `10` booked, `2` open), and **Technician Slot Utilization** bar chart (`TECH-001`: 100%, `TECH-002`: 75%, `TECH-003`: 75%).
+## Timed Walkthrough (0:00 – 3:00)
 
-3. **Visits & Schedules (`#visits`, `#schedules`)**
-   - Click **Cancel** on `VISIT-001` → show **Schedule Audit Ledger** retains the row with `status=released` and `released_at` (no auto-reassignment!).
-   - Open **Schedules** → verify `TECH-001 SLOT_1` is now `OPEN`.
+### `0:00 – 0:25` — Landing Page & Architecture (`#landing`)
+- Introduce the project: **Voice AI Agent** — one coordinated LangGraph workflow for deterministic call menus, multilingual Pydantic extraction, grounded FAQ/RAG, and transactional technician scheduling.
+- Note the live WebGL 3D AI core and click **Enter Dashboard**.
 
-4. **Waiting List (`#waiting-list`)**
-   - Click **Process & Hold Offers** → `WAIT-001` (urgent) and `WAIT-002` (high) become **`offered`** (temporarily held so no other customer receives the same slot).
-   - Click **Accept** on `WAIT-001` → atomically becomes **`promoted`**.
-   - Click **Expire Stale Offers** → demonstrates hold release with preserved audit history.
+### `0:25 – 0:50` — Admin Overview (`#overview`)
+- Point out the `3×2` KPI grid (`12` daily slots = `3 technicians × 4 slots`, `10` booked, `2` open) and the **Technician Slot Utilization** chart (`TECH-001`: 100%, `TECH-002`: 75%, `TECH-003`: 75%).
+- Briefly mention **PostgreSQL 16** (authoritative bookings + double-booking guard) vs **MongoDB 7** (strict `$jsonSchema` transcripts, extractions, decision logs, handoffs).
 
-5. **AI Voice Simulator (`#simulator`)**
-   - Note honest status badge (`Web Speech PTT` vs `Text-only fallback`).
-   - Click **Press 1** → **Send Call** → pauses for follow-up (`appliance problem, landmark, preferred time`). Resume with `"Actually, I will not be home"` → intent updates `confirm → cancel`!
-   - Click **Burning smell** → **Send Call** → 3D AI core shifts to **Alert Red (`#EF3340`)**, ordinary scheduling is blocked, and an urgent `human_handoff` interrupt appears.
-   - Click **Repair cost?** → **Send Call** → refuses to invent a repair quote or confuse it with the `INR 299` inspection fee.
+### `0:50 – 1:25` — Cancellation, Slot Release & Waiting-List Holds (`#visits`, `#schedules`, `#waiting-list`)
+- On **Visits**, click **Cancel** on `VISIT-001` → show **Schedule Audit Ledger** preserves the row as `released` with `released_at` (never auto-reassigned).
+- Open **Schedules** → verify `TECH-001 SLOT_1` is now `OPEN`.
+- Open **Waiting List** → click **Process & Hold Offers** (`WAIT-001` becomes `offered` with a temporary 30-min hold) → click **Accept** (`WAIT-001` atomically becomes `promoted`). Mention **Expire Stale Offers** releases expired holds while preserving history.
 
-6. **Human Review (`#handoffs`) & Status/KB (`#status`)**
-   - Open **Human Review** → add a resolution note and click **Mark Resolved**.
-   - Open **Status & KB** → test `"AC inspection charge?"` in **Hinglish** (`INR 299 hai`), and point out honest live/unavailable service reporting.
+### `1:25 – 2:20` — AI Voice Simulator (`#simulator`)
+- Note the honest mode badge (`Web Speech PTT` / `Text-only fallback`, deterministic demo extractor when `OPENAI_API_KEY` is unset).
+- **Press 1 → not home:** Click **Press 1** → **Send Call** → graph pauses via `interrupt()` for appliance details → resume with `"Actually, I will not be home"` → intent switches `confirm → cancel`.
+- **Safety hazard:** Click **Burning smell** → **Send Call** → 3D orb shifts to **Alert Red (`#EF3340`)**, ordinary scheduling is blocked, and a `critical` human handoff is created.
+- **Unknown repair cost:** Click **Repair cost?** → **Send Call** → refuses to invent a repair quote or confuse it with the `INR 299` inspection fee.
 
-7. **CLI Scheduling Demo (Optional)**
-   ```powershell
-   $env:PYTHONPATH = "src"
-   .\.venv\Scripts\python.exe -B -m voice_agent.scheduling.demo
-   ```
+### `2:20 – 2:45` — Human Review & Status/KB (`#handoffs`, `#status`)
+- Open **Human Review** → show the escalated safety case, add a note, and click **Mark Resolved**.
+- Open **Status & KB** → query `"AC inspection charge?"` in Hinglish (`INR 299 hai`), and point out honest live service status (PostgreSQL 16, MongoDB 7, LangSmith APAC verified; `OPENAI_API_KEY` unset).
+
+### `2:45 – 3:00` — Proof & Wrap-Up
+- Highlight verified evidence in [`docs/testing_report.md`](testing_report.md) (**78 passed, 0 failed, 0 skipped**), [`docs/database_demonstration.md`](database_demonstration.md), [`docs/langsmith_traces.md`](langsmith_traces.md) (2 real APAC traces), and [`data/training_examples.jsonl`](../data/training_examples.jsonl) (10 valid JSONL examples).
+- Optional CLI proof:
+  ```powershell
+  $env:PYTHONPATH = "src"
+  .\.venv\Scripts\python.exe -B -m voice_agent.scheduling.demo
+  ```
