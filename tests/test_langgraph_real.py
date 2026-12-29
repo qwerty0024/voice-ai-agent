@@ -22,7 +22,7 @@ if str(SRC_DIR) not in sys.path:
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
-from shramii.models import (
+from voice_agent.models import (
     CustomerIntent,
     CustomerIntentResult,
     ExtractedCustomerInfo,
@@ -30,8 +30,8 @@ from shramii.models import (
     SafetyFlagType,
     SafetySeverity,
 )
-from shramii.state import create_initial_state
-from shramii.workflow import build_workflow_graph
+from voice_agent.state import create_initial_state
+from voice_agent.workflow import build_workflow_graph
 
 
 class _FakeExtractor:

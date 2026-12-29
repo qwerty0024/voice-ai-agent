@@ -1,0 +1,86 @@
+[
+  {
+    "id": "FAQ-001",
+    "category": "pricing",
+    "question": "What is the AC inspection and visiting charge?",
+    "answer": "The standard AC inspection and visiting charge is INR 299. If you approve the repair during the visit, the inspection charge is adjusted against the final repair bill.",
+    "answers": {
+      "en": "The standard AC inspection and visiting charge is INR 299. If you approve the repair during the visit, the inspection charge is adjusted against the final repair bill.",
+      "hi": "AC की सामान्य इंस्पेक्शन और विज़िटिंग चार्ज 299 रुपये है। यदि आप विज़िट के दौरान मरम्मत की मंज़ूरी देते हैं, तो यह शुल्क अंतिम बिल में समायोजित कर दिया जाता है।",
+      "hinglish": "Standard AC inspection aur visiting charge INR 299 hai. Agar aap visit ke dauran repair approve karte hain, to ye charge final bill mein adjust ho jata hai."
+    },
+    "keywords": ["ac", "inspection", "visit", "visiting", "charge", "cost", "fee", "price", "kitna", "kharcha"]
+  },
+  {
+    "id": "FAQ-002",
+    "category": "pricing",
+    "question": "How much does AC gas refill cost?",
+    "answer": "AC gas refill starts at INR 1,800 for R32/R410A refrigerants after leak inspection. Exact pricing depends on the tonnage and leak repair needed.",
+    "answers": {
+      "en": "AC gas refill starts at INR 1,800 for R32/R410A refrigerants after leak inspection. Exact pricing depends on the tonnage and leak repair needed.",
+      "hi": "लीक जांच के बाद R32/R410A के लिए AC गैस रीफिल 1,800 रुपये से शुरू होता है। सटीक कीमत टनेज और लीक मरम्मत पर निर्भर करती है।",
+      "hinglish": "Leak inspection ke baad R32/R410A AC gas refill INR 1,800 se start hota hai. Exact price tonnage aur leak repair par depend karta hai."
+    },
+    "keywords": ["ac", "gas", "refill", "charging", "coolant", "price", "cost", "rate", "kitna"]
+  },
+  {
+    "id": "FAQ-003",
+    "category": "pricing",
+    "question": "What are the inspection charges for Refrigerator, Washing Machine, Microwave, Water Purifier, and Geyser?",
+    "answer": "Standard inspection charges are INR 249 for Refrigerator, Washing Machine, Microwave, and Water Purifier, and INR 299 for Geyser. Spare parts are billed separately after your approval.",
+    "answers": {
+      "en": "Standard inspection charges are INR 249 for Refrigerator, Washing Machine, Microwave, and Water Purifier, and INR 299 for Geyser. Spare parts are billed separately after your approval.",
+      "hi": "रेफ्रिजरेटर, वॉशिंग मशीन, माइक्रोवेव और वाटर प्यूरीफायर के लिए सामान्य इंस्पेक्शन चार्ज 249 रुपये और गीज़र के लिए 299 रुपये है। स्पेयर पार्ट्स का बिल आपकी मंज़ूरी के बाद अलग से लिया जाता है।",
+      "hinglish": "Refrigerator, Washing Machine, Microwave aur Water Purifier ke liye inspection charge INR 249 hai, aur Geyser ke liye INR 299. Spare parts aapke approval ke baad alag se bill hote hain."
+    },
+    "keywords": ["refrigerator", "fridge", "washing", "machine", "microwave", "water", "purifier", "ro", "geyser", "inspection", "charge", "price", "fee", "cost"]
+  },
+  {
+    "id": "FAQ-004",
+    "category": "policy",
+    "question": "What is the warranty on repairs and spare parts?",
+    "answer": "All Voice Agent repairs carry a 30-day service warranty on labor. Replaced spare parts carry the manufacturer warranty (typically 90 days to 1 year).",
+    "answers": {
+      "en": "All Voice Agent repairs carry a 30-day service warranty on labor. Replaced spare parts carry the manufacturer warranty (typically 90 days to 1 year).",
+      "hi": "सभी Voice Agent मरम्मत कार्यों पर लेबर के लिए 30 दिन की सर्विस वारंटी मिलती है। बदले गए स्पेयर पार्ट्स पर निर्माता वारंटी (आमतौर पर 90 दिन से 1 वर्ष) लागू होती है।",
+      "hinglish": "Sabhi Voice Agent repairs par labor ke liye 30-day service warranty milti hai. Replaced spare parts par manufacturer warranty (usually 90 days to 1 year) hoti hai."
+    },
+    "keywords": ["warranty", "guarantee", "repair", "parts", "spare", "days", "cover"]
+  },
+  {
+    "id": "FAQ-005",
+    "category": "scheduling",
+    "question": "What are the available daily appointment time slots?",
+    "answer": "Technicians operate in four fixed daily slots: SLOT_1 (09:00-11:00), SLOT_2 (11:30-13:30), SLOT_3 (14:30-16:30), and SLOT_4 (17:00-19:00).",
+    "answers": {
+      "en": "Technicians operate in four fixed daily slots: SLOT_1 (09:00-11:00), SLOT_2 (11:30-13:30), SLOT_3 (14:30-16:30), and SLOT_4 (17:00-19:00).",
+      "hi": "तकनीशियन प्रतिदिन चार निश्चित स्लॉट में काम करते हैं: SLOT_1 (09:00-11:00), SLOT_2 (11:30-13:30), SLOT_3 (14:30-16:30), और SLOT_4 (17:00-19:00)।",
+      "hinglish": "Technicians roz chaar fixed slots mein kaam karte hain: SLOT_1 (09:00-11:00), SLOT_2 (11:30-13:30), SLOT_3 (14:30-16:30), aur SLOT_4 (17:00-19:00)."
+    },
+    "keywords": ["slot", "time", "timing", "window", "hours", "morning", "afternoon", "evening", "schedule", "kab"]
+  },
+  {
+    "id": "FAQ-006",
+    "category": "policy",
+    "question": "Is there a fee to cancel or reschedule an appointment?",
+    "answer": "Cancelling or rescheduling at least 2 hours before your slot is free. Changes requested less than 2 hours before the visit may incur a INR 99 convenience fee.",
+    "answers": {
+      "en": "Cancelling or rescheduling at least 2 hours before your slot is free. Changes requested less than 2 hours before the visit may incur a INR 99 convenience fee.",
+      "hi": "अपने स्लॉट से कम से कम 2 घंटे पहले रद्द करना या समय बदलना निःशुल्क है। 2 घंटे से कम समय पहले बदलाव करने पर 99 रुपये का सुविधा शुल्क लग सकता है।",
+      "hinglish": "Slot se kam se kam 2 ghante pehle cancel ya reschedule karna free hai. 2 ghante se kam pehle change karne par INR 99 convenience fee lag sakti hai."
+    },
+    "keywords": ["cancel", "reschedule", "fee", "penalty", "charge", "refund", "free", "change"]
+  },
+  {
+    "id": "FAQ-007",
+    "category": "safety",
+    "question": "What should I do if I smell burning, see smoke, or notice sparks from my appliance?",
+    "answer": "Immediately switch off the appliance and turn off the main power/MCB or gas supply if safe to do so. Do not touch or restart the unit. Our team will escalate this for urgent human review.",
+    "answers": {
+      "en": "Immediately switch off the appliance and turn off the main power/MCB or gas supply if safe to do so. Do not touch or restart the unit. Our team will escalate this for urgent human review.",
+      "hi": "यदि सुरक्षित हो, तो तुरंत उपकरण और मुख्य पावर/MCB या गैस सप्लाई बंद करें। यूनिट को न छुएं और दोबारा चालू न करें। हमारी टीम इसे तत्काल मानव समीक्षा के लिए भेज रही है।",
+      "hinglish": "Safe hone par turant appliance aur main power/MCB ya gas supply band kar dein. Unit ko touch ya restart na karein. Hamari team ise urgent human review ke liye escalate kar rahi hai."
+    },
+    "keywords": ["burning", "smell", "smoke", "spark", "sparking", "fire", "gas", "leak", "shock", "jalne", "boo", "dhua", "safety", "urgent"]
+  }
+]

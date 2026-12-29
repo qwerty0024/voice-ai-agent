@@ -22,8 +22,8 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from shramii.integration import ShramiiSystemPipeline
-from shramii.models import (
+from voice_agent.integration import VoiceAgentSystemPipeline
+from voice_agent.models import (
     ApplianceDetails,
     ApplianceType,
     CustomerIntent,
@@ -35,8 +35,8 @@ from shramii.models import (
     SafetyFlagType,
     SafetySeverity,
 )
-from shramii.observability import get_langsmith_config_summary
-from shramii.scheduling import InMemorySchedulingRepository, SchedulingEngine
+from voice_agent.observability import get_langsmith_config_summary
+from voice_agent.scheduling import InMemorySchedulingRepository, SchedulingEngine
 
 
 class _ScriptedLLM:
@@ -101,7 +101,7 @@ class TestPhase4EndToEndWorkflows(unittest.TestCase):
         engine = SchedulingEngine(repo)
         events = _MockEventRepo()
         mongo = _MockMongoRepo()
-        pipeline = ShramiiSystemPipeline(
+        pipeline = VoiceAgentSystemPipeline(
             scheduling_engine=engine,
             call_event_repo=events,
             transcript_repo=mongo,
@@ -378,9 +378,12 @@ class TestPhase4EndToEndWorkflows(unittest.TestCase):
 
         statuses = [t["status"] for t in pipeline.trace_log]
         self.assertEqual(statuses, ["success", "error"])
-        # Explicitly distinguished from remote LangSmith cloud traces
+        # Explicitly distinguish local structured logs from active remote LangSmith traces
+        expected_mode = (
+            "remote_langsmith" if summary["remote_upload_active"] else "local_structured_log"
+        )
         self.assertTrue(
-            all(t["trace_mode"] == "local_structured_log" for t in pipeline.trace_log)
+            all(t["trace_mode"] == expected_mode for t in pipeline.trace_log)
         )
 
     def test_waiting_list_rejects_invalid_empty_and_unexpected_actions(self) -> None:
@@ -434,7 +437,7 @@ class TestPhase4EndToEndWorkflows(unittest.TestCase):
             def save_events(self, _events: list[dict[str, Any]]) -> int:
                 raise ConnectionError("PostgreSQL connection refused")
 
-        pipeline = ShramiiSystemPipeline(
+        pipeline = VoiceAgentSystemPipeline(
             scheduling_engine=engine,
             call_event_repo=_FailingEventRepo(),
             transcript_repo=_MockMongoRepo(),
@@ -453,7 +456,7 @@ class TestPhase4EndToEndWorkflows(unittest.TestCase):
 
     def test_checkpointer_factory_memory_default_and_postgres_requirement(self) -> None:
         from langgraph.checkpoint.memory import MemorySaver
-        from shramii.workflow.graph import create_checkpointer
+        from voice_agent.workflow.graph import create_checkpointer
 
         cp = create_checkpointer(use_postgres=False)
         self.assertIsInstance(cp, MemorySaver)

@@ -22,9 +22,9 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from shramii.db.mongodb.collections import COLLECTION_VALIDATORS
-from shramii.db.persistence import persist_workflow_artifacts
-from shramii.models import (
+from voice_agent.db.mongodb.collections import COLLECTION_VALIDATORS
+from voice_agent.db.persistence import persist_workflow_artifacts
+from voice_agent.models import (
     ApplianceDetails,
     ApplianceType,
     CustomerIntent,
@@ -37,9 +37,9 @@ from shramii.models import (
     SafetyFlagType,
     SafetySeverity,
 )
-from shramii.rag import answer_faq_question
-from shramii.state import create_initial_state
-from shramii.workflow import (
+from voice_agent.rag import answer_faq_question
+from voice_agent.state import create_initial_state
+from voice_agent.workflow import (
     MENU_PROMPT,
     LocalWorkflowRunner,
     WorkflowInterrupt,
@@ -492,13 +492,13 @@ class TestPhase2Workflow(unittest.TestCase):
         self.assertIn("पुष्टि", get_response_message("confirm_follow_up", "hi"))
         self.assertIn("Thank you for confirming", get_response_message("confirm_follow_up", "en"))
 
-        with patch.dict(os.environ, {"SHRAMII_LLM_PROVIDER": "unknown_provider"}, clear=False):
+        with patch.dict(os.environ, {"VOICE_AGENT_LLM_PROVIDER": "unknown_provider"}, clear=False):
             with self.assertRaises(RuntimeError):
                 build_langchain_extractor()
 
         with patch.dict(
             os.environ,
-            {"SHRAMII_LLM_PROVIDER": "openai", "OPENAI_API_KEY": ""},
+            {"VOICE_AGENT_LLM_PROVIDER": "openai", "OPENAI_API_KEY": ""},
             clear=False,
         ):
             with self.assertRaises(RuntimeError):

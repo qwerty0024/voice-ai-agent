@@ -23,9 +23,9 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from shramii.config import ALL_SLOT_CODES, DAILY_SLOT_WINDOWS, SLOTS_PER_TECHNICIAN, get_settings
-from shramii.data.mock_data import load_appointments, load_technicians, load_waiting_list
-from shramii.db.mongodb.collections import (
+from voice_agent.config import ALL_SLOT_CODES, DAILY_SLOT_WINDOWS, SLOTS_PER_TECHNICIAN, get_settings
+from voice_agent.data.mock_data import load_appointments, load_technicians, load_waiting_list
+from voice_agent.db.mongodb.collections import (
     COLLECTION_INDEXES,
     COLLECTION_VALIDATORS,
     DECISION_LOGS_COLLECTION,
@@ -33,9 +33,9 @@ from shramii.db.mongodb.collections import (
     HUMAN_HANDOFFS_COLLECTION,
     TRANSCRIPTS_COLLECTION,
 )
-from shramii.db.mongodb.init_mongo import init_mongodb
-from shramii.db.postgres.init_db import _upsert_customer, init_postgres, read_schema_sql
-from shramii.models import (
+from voice_agent.db.mongodb.init_mongo import init_mongodb
+from voice_agent.db.postgres.init_db import _upsert_customer, init_postgres, read_schema_sql
+from voice_agent.models import (
     AgentDecision,
     ApplianceDetails,
     ApplianceType,
@@ -56,8 +56,8 @@ from shramii.models import (
     is_slot_blocking_status,
     validate_visit_transition,
 )
-from shramii.policies import can_place_automated_call, resolve_priority_route
-from shramii.state import WorkflowState, create_initial_state
+from voice_agent.policies import can_place_automated_call, resolve_priority_route
+from voice_agent.state import WorkflowState, create_initial_state
 
 
 class TestPhase1Initialization(unittest.TestCase):

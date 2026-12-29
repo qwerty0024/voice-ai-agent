@@ -18,7 +18,7 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from shramii.ui import ShramiiUIBackend, create_server
+from voice_agent.ui import VoiceAgentUIBackend, create_server
 
 
 class TestPhase5UI(unittest.TestCase):
@@ -26,7 +26,7 @@ class TestPhase5UI(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.backend = ShramiiUIBackend()
+        cls.backend = VoiceAgentUIBackend()
         cls.server = create_server(host="127.0.0.1", port=0, backend=cls.backend)
         cls.port = cls.server.server_address[1]
         cls.base_url = f"http://127.0.0.1:{cls.port}"
@@ -67,7 +67,7 @@ class TestPhase5UI(unittest.TestCase):
             ("/static/tokens.css", b"#080B12"),
             ("/static/tokens.css", b"#EF3340"),
             ("/static/styles.css", b"prefers-reduced-motion"),
-            ("/static/orb.js", b"ShramiiOrb"),
+            ("/static/orb.js", b"VoiceAgentOrb"),
             ("/static/orb.js", b"calcNormal"),
             ("/static/orb.js", b"sdTorus"),
             ("/static/orb.js", b"particles"),

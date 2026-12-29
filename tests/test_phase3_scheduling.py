@@ -20,16 +20,16 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from shramii.db.persistence import persist_workflow_artifacts
-from shramii.models import (
+from voice_agent.db.persistence import persist_workflow_artifacts
+from voice_agent.models import (
     DecisionAction,
     EscalationReason,
     SafetyFlags,
     SafetyFlagType,
     SafetySeverity,
 )
-from shramii.rag import answer_faq_question
-from shramii.scheduling import (
+from voice_agent.rag import answer_faq_question
+from voice_agent.scheduling import (
     InMemorySchedulingRepository,
     SchedulingEngine,
     SlotAlreadyBookedError,
@@ -296,8 +296,8 @@ class TestPhase3SchedulingEngine(unittest.TestCase):
     def test_postgres_schema_offer_reservation_readiness(self) -> None:
         """Schema-level verification (does NOT claim live PostgreSQL concurrency passed)."""
         import inspect
-        from shramii.db.postgres.init_db import read_schema_sql
-        from shramii.scheduling import PostgresSchedulingRepository
+        from voice_agent.db.postgres.init_db import read_schema_sql
+        from voice_agent.scheduling import PostgresSchedulingRepository
 
         sql = read_schema_sql()
         # 1) offer_expires_at & offer reservation columns + idempotent ALTER TABLE upgrades

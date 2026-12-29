@@ -1,4 +1,4 @@
-# Shramii Voice AI Agent — Demonstration Script
+# Voice AI Agent — Demonstration Script
 
 Use this 5-minute walkthrough to demonstrate every capability cleanly.
 
@@ -6,7 +6,7 @@ Use this 5-minute walkthrough to demonstrate every capability cleanly.
 ```powershell
 Set-Location "voice-ai-agent"
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m shramii.ui.server
+.\.venv\Scripts\python.exe -m voice_agent.ui.server
 ```
 Open `http://127.0.0.1:8000`.
 
@@ -41,5 +41,5 @@ Open `http://127.0.0.1:8000`.
 7. **CLI Scheduling Demo (Optional)**
    ```powershell
    $env:PYTHONPATH = "src"
-   .\.venv\Scripts\python.exe -B -m shramii.scheduling.demo
+   .\.venv\Scripts\python.exe -B -m voice_agent.scheduling.demo
    ```

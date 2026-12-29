@@ -129,4 +129,4 @@ PostgreSQL enforces slot integrity inside the `schedules` table (the authoritati
 | `decision_logs` | Deterministic scheduling/routing decision audit trail (`AgentDecision`), rule checks, and candidate slots | `call_id`, `(visit_id, created_at)`, `action` | `call_id`, `visit_id`, `customer_id` |
 | `human_handoffs` | Human escalation queue items (safety flags, low confidence, no slots, complex complaints) | `handoff_id` (unique), `(status, severity, created_at)`, `visit_id` | `handoff_id`, `call_id`, `visit_id`, `customer_id` |
 
-Every collection ships with a MongoDB `$jsonSchema` validator (`validationLevel: "strict"`) defined in `src/shramii/db/mongodb/collections.py` so malformed payloads are rejected at write time.
+Every collection ships with a MongoDB `$jsonSchema` validator (`validationLevel: "strict"`) defined in `src/voice_agent/db/mongodb/collections.py` so malformed payloads are rejected at write time.

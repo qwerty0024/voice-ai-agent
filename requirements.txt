@@ -1,4 +1,4 @@
-# Phase 1 dependencies for Shramii AI-Powered Multi-Agent Voice System
+# Phase 1 dependencies for AI-Powered Multi-Agent Voice System
 # Target Python version: >=3.11 (compatible with 3.11-3.14)
 
 # Core workflow orchestration & LLM framework

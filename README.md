@@ -1,17 +1,17 @@
-# Shramii Voice AI Agent
+# Voice AI Agent
 
 **AI-Powered Multi-Agent Voice System for Automated Customer Appointment Confirmation and Technician Scheduling**
 
 An internship project built with **Python 3.12, LangGraph, LangChain, Pydantic, PostgreSQL, MongoDB**, and a zero-dependency **Balanced 3D + Premium SaaS** web console.
 
-> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, and the web UI are implemented and tested (**69 passed, 7 skipped, 0 failed**). Live PostgreSQL, MongoDB, OpenAI API, and remote LangSmith services are **not** connected in this local environment and are transparently marked as unavailable/unconfigured.
+> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, the web UI, and **live Docker PostgreSQL 16 + MongoDB 7 databases** are verified (**77 passed, 1 skipped, 0 failed** across two consecutive runs). Only remote OpenAI API and LangSmith tracing remain unconfigured locally.
 
 ---
 
 ## Key Features
 
 - **Three Cohesive Visual Experiences** (`#landing`, Light SaaS Dashboard, Dark Voice Simulator) using Midnight Black (`#080B12`), Deep Navy (`#111827`), Electric Blue (`#155EEF`), Bright Blue (`#3B82F6`), White (`#F8FAFC`), and Alert Red (`#EF3340`).
-- **Real-Time 3D Electric-Blue AI Core** (`src/shramii/ui/static/orb.js`) using custom WebGL SDF raymarching, orbiting gimbal rings, subtle particles, workflow-reactive states (`idle`, `listening`, `processing`, `speaking`, `error`), Canvas 2D fallback, and `prefers-reduced-motion: reduce` support.
+- **Real-Time 3D Electric-Blue AI Core** (`src/voice_agent/ui/static/orb.js`) using custom WebGL SDF raymarching, orbiting gimbal rings, subtle particles, workflow-reactive states (`idle`, `listening`, `processing`, `speaking`, `error`), Canvas 2D fallback, and `prefers-reduced-motion: reduce` support.
 - **One Coordinated LangGraph Workflow** (no autonomous black-box booking):
   1. **Calling workflow (deterministic):** 3-option menu (`1 = Confirm`, `2 = Cancel`, `3 = Reschedule`), multi-event logging per `call_id`, invalid-key retries, and status preservation on `no_answer`.
   2. **Multilingual understanding (LangChain + Pydantic):** Supports English, Hindi (Devanagari), Romanized Hindi (Hinglish), and mixed-language inputs; flags vague time requests (`"after lunch"`, `"kal shaam ko"`) and missing details; handles clarification loops via `interrupt()` / `Command(resume=...)`.
@@ -56,17 +56,21 @@ Copy-Item .env.example .env
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m shramii.ui.server
+.\.venv\Scripts\python.exe -m voice_agent.ui.server
 ```
 
 Open **`http://127.0.0.1:8000`** in your browser.
 
-### Initialize Live PostgreSQL & MongoDB (When Available)
+### Start Live PostgreSQL 16 & MongoDB 7 (Docker Compose)
 
 ```powershell
+# Bound strictly to 127.0.0.1 (never exposed publicly)
+docker compose up -d
+docker compose ps
+
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m shramii.db.postgres.init_db
-.\.venv\Scripts\python.exe -m shramii.db.mongodb.init_mongo
+.\.venv\Scripts\python.exe -m voice_agent.db.postgres.init_db
+.\.venv\Scripts\python.exe -m voice_agent.db.mongodb.init_mongo
 ```
 
 ### Run Automated Tests
@@ -81,10 +85,10 @@ $env:PYTHONPATH = "src"
 
 ```text
 Public Landing (#landing) ──┐
-Light SaaS Dashboard        ├──> src/shramii/ui/server.py (16 JSON routes)
+Light SaaS Dashboard        ├──> src/voice_agent/ui/server.py (16 JSON routes)
 Dark Voice Simulator        ┘           │
                                         ▼
-                            ShramiiSystemPipeline (Phase 4)
+                            VoiceAgentSystemPipeline (Phase 4)
                      ┌──────────────────┼──────────────────┐
                      ▼                  ▼                  ▼
          LangGraph StateGraph   SchedulingEngine    Persistence Interfaces
@@ -95,7 +99,7 @@ Dark Voice Simulator        ┘           │
 ### Project Structure
 
 ```text
-src/shramii/
+src/voice_agent/
 ├── config.py                 # Slot windows, settings & constants
 ├── policies.py               # Pure do-not-call & priority routing guards
 ├── observability.py          # LangSmith config + local structured tracing
@@ -119,13 +123,14 @@ docs/                         # Assumptions, DB design, testing report, demo scr
 - [docs/assumptions.md](docs/assumptions.md) — 4-slot capacity, status semantics, do-not-call policy
 - [docs/database_design.md](docs/database_design.md) — PostgreSQL ER diagram, unique-slot guards, MongoDB `$jsonSchema`
 - [docs/testing_report.md](docs/testing_report.md) — Full Phase 1–6 test matrix (mock vs real LangGraph vs live DB)
+- [docs/langsmith_traces.md](docs/langsmith_traces.md) — LangSmith configuration status & ready-to-run verification script
 - [docs/demo_script.md](docs/demo_script.md) — Step-by-step live demonstration script
 
 ---
 
 ## Known Limitations
 
-1. **Live databases unavailable locally:** PostgreSQL (`127.0.0.1:5432`) and MongoDB (`127.0.0.1:27017`) are not installed/running in this environment; live DB tests are cleanly skipped.
-2. **LLM & LangSmith unconfigured:** No `.env` with `OPENAI_API_KEY` or `LANGSMITH_API_KEY` is configured; the UI simulator uses a clearly labeled deterministic demo extractor (`demo_deterministic`) and local structured traces (`local_structured_log`).
+1. **Live databases verified locally:** Docker Desktop (`WSL 2`) runs `postgres:16-alpine` (`127.0.0.1:5432`) and `mongo:7` (`127.0.0.1:27017`). All 6 live PostgreSQL & MongoDB tests pass repeatably.
+2. **LLM & LangSmith unconfigured:** `OPENAI_API_KEY` and `LANGSMITH_API_KEY` are not configured in `.env`; the UI simulator uses the labeled deterministic demo extractor (`demo_deterministic`) and local structured traces (`local_structured_log`).
 3. **No real telephony:** Push-to-Talk uses the browser's optional **Web Speech API** where supported, with full text-only fallback. No Twilio/SIP/external STT-TTS service is connected.
 4. **3D orb attribution:** Inspired by *Reactive Orb* by vladkolokolnikov (**CC BY 4.0**) on [Spline Community](https://app.spline.design/community/file/306ca2a5-d1ab-46ac-a27c-198575c82db0). Implemented locally with WebGL SDF raymarching (zero external CDN fetches).
