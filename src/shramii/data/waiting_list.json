@@ -1,0 +1,62 @@
+[
+  {
+    "waiting_id": "WAIT-001",
+    "customer_id": "CUST-101",
+    "customer_name": "Divya Menon",
+    "phone_number": "+91-90000-30001",
+    "preferred_language": "en",
+    "service_zone": "South",
+    "address_line": "63 Lakefront Apartments, South Zone",
+    "appliance_type": "Water Purifier",
+    "issue_summary": "RO tank not filling and buzzer alert sounds continuously",
+    "preferred_date": "2026-12-30",
+    "preferred_slot_code": "SLOT_4",
+    "priority": "urgent",
+    "waiting_status": "waiting"
+  },
+  {
+    "waiting_id": "WAIT-002",
+    "customer_id": "CUST-102",
+    "customer_name": "Arjun Malhotra",
+    "phone_number": "+91-90000-30002",
+    "preferred_language": "hi",
+    "service_zone": "East",
+    "address_line": "215 Sunrise Apartments, East Block",
+    "appliance_type": "Geyser",
+    "issue_summary": "Thermostat tripping after 5 minutes of heating",
+    "preferred_date": "2026-12-30",
+    "preferred_slot_code": "SLOT_4",
+    "priority": "high",
+    "waiting_status": "waiting"
+  },
+  {
+    "waiting_id": "WAIT-003",
+    "customer_id": "CUST-103",
+    "customer_name": "Kavita Rao",
+    "phone_number": "+91-90000-30003",
+    "preferred_language": "kn",
+    "service_zone": "North",
+    "address_line": "8 Silver Oak Lane, North District",
+    "appliance_type": "AC",
+    "issue_summary": "Periodic servicing and filter cleaning request",
+    "preferred_date": "2026-12-30",
+    "preferred_slot_code": null,
+    "priority": "normal",
+    "waiting_status": "waiting"
+  },
+  {
+    "waiting_id": "WAIT-004",
+    "customer_id": "CUST-104",
+    "customer_name": "Nikhil Kapoor",
+    "phone_number": "+91-90000-30004",
+    "preferred_language": "hinglish",
+    "service_zone": "Central",
+    "address_line": "502 Metro View, Central Hub",
+    "appliance_type": "Microwave",
+    "issue_summary": "Door latch stuck and keypad beep not working",
+    "preferred_date": "2026-12-30",
+    "preferred_slot_code": "SLOT_2",
+    "priority": "normal",
+    "waiting_status": "waiting"
+  }
+]

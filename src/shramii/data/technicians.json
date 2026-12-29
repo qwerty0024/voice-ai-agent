@@ -1,0 +1,29 @@
+[
+  {
+    "technician_id": "TECH-001",
+    "full_name": "Rajesh Sharma",
+    "phone_number": "+91-90000-10001",
+    "skills": ["AC", "Refrigerator", "Washing Machine"],
+    "service_zones": ["North", "Central"],
+    "max_daily_slots": 4,
+    "is_active": true
+  },
+  {
+    "technician_id": "TECH-002",
+    "full_name": "Vikram Nair",
+    "phone_number": "+91-90000-10002",
+    "skills": ["Washing Machine", "Microwave", "Water Purifier"],
+    "service_zones": ["South", "Central"],
+    "max_daily_slots": 4,
+    "is_active": true
+  },
+  {
+    "technician_id": "TECH-003",
+    "full_name": "Anil Deshmukh",
+    "phone_number": "+91-90000-10003",
+    "skills": ["AC", "Geyser", "Refrigerator"],
+    "service_zones": ["East", "West"],
+    "max_daily_slots": 4,
+    "is_active": true
+  }
+]

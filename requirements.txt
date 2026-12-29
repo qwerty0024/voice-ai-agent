@@ -1,0 +1,25 @@
+# Phase 1 dependencies for Shramii AI-Powered Multi-Agent Voice System
+# Target Python version: >=3.11 (compatible with 3.11-3.14)
+
+# Core workflow orchestration & LLM framework
+langgraph>=0.2.60,<1.0.0
+langchain>=0.3.15,<1.0.0
+langchain-core>=0.3.30,<1.0.0
+langchain-openai>=0.3.0,<1.0.0
+
+# Structured data validation & settings
+pydantic>=2.10.0,<3.0.0
+pydantic-settings>=2.7.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+
+# Databases (PostgreSQL = source of truth for bookings, MongoDB = unstructured/logs)
+psycopg[binary]>=3.2.3,<4.0.0
+pymongo>=4.10.1,<5.0.0
+
+# Testing & schema validation
+pytest>=8.3.0,<9.0.0
+jsonschema>=4.23.0,<5.0.0
+
+# Planned for later phases (kept commented out until needed):
+# streamlit>=1.41.0,<2.0.0        # Dashboard (later phase)
+# langsmith>=0.2.10,<1.0.0        # Tracing & observability (later phase)

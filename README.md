@@ -1,0 +1,131 @@
+# Shramii Voice AI Agent
+
+**AI-Powered Multi-Agent Voice System for Automated Customer Appointment Confirmation and Technician Scheduling**
+
+An internship project built with **Python 3.12, LangGraph, LangChain, Pydantic, PostgreSQL, MongoDB**, and a zero-dependency **Balanced 3D + Premium SaaS** web console.
+
+> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, and the web UI are implemented and tested (**69 passed, 7 skipped, 0 failed**). Live PostgreSQL, MongoDB, OpenAI API, and remote LangSmith services are **not** connected in this local environment and are transparently marked as unavailable/unconfigured.
+
+---
+
+## Key Features
+
+- **Three Cohesive Visual Experiences** (`#landing`, Light SaaS Dashboard, Dark Voice Simulator) using Midnight Black (`#080B12`), Deep Navy (`#111827`), Electric Blue (`#155EEF`), Bright Blue (`#3B82F6`), White (`#F8FAFC`), and Alert Red (`#EF3340`).
+- **Real-Time 3D Electric-Blue AI Core** (`src/shramii/ui/static/orb.js`) using custom WebGL SDF raymarching, orbiting gimbal rings, subtle particles, workflow-reactive states (`idle`, `listening`, `processing`, `speaking`, `error`), Canvas 2D fallback, and `prefers-reduced-motion: reduce` support.
+- **One Coordinated LangGraph Workflow** (no autonomous black-box booking):
+  1. **Calling workflow (deterministic):** 3-option menu (`1 = Confirm`, `2 = Cancel`, `3 = Reschedule`), multi-event logging per `call_id`, invalid-key retries, and status preservation on `no_answer`.
+  2. **Multilingual understanding (LangChain + Pydantic):** Supports English, Hindi (Devanagari), Romanized Hindi (Hinglish), and mixed-language inputs; flags vague time requests (`"after lunch"`, `"kal shaam ko"`) and missing details; handles clarification loops via `interrupt()` / `Command(resume=...)`.
+  3. **Safety guard & grounded FAQ/RAG:** Do-not-call takes top priority over all routing; urgent safety hazards (`burning smell`, `smoke`, `spark`, `gas leak`) block ordinary scheduling and escalate to human review; unknown total repair costs are never confused with inspection fees.
+- **Deterministic 4-Slot Technician Scheduling Engine:**
+  - 3 active technicians × 4 fixed daily slots (`SLOT_1` 09:00–11:00 to `SLOT_4` 17:00–19:00) = **12 daily slots** (`10` booked, `2` open).
+  - Enforces appliance skills, service zones, and double-booking prevention.
+  - Cancellations preserve audit history (`released_at`) and **never** auto-assign the freed slot.
+  - Waiting-list offers temporarily **hold** slots with TTL expiry (`30 min`); only explicit acceptance converts a hold into a confirmed booking.
+  - Transactional rescheduling checks availability first, returns alternatives if full, and rolls back cleanly on error.
+
+---
+
+## Technology Stack & Dependencies
+
+See [requirements.txt](requirements.txt):
+- **Orchestration & LLM:** `langgraph`, `langchain`, `langchain-core`, `langchain-openai`
+- **Validation & Config:** `pydantic`, `pydantic-settings`, `python-dotenv`, `jsonschema`
+- **Databases:** `psycopg[binary]` (PostgreSQL — source of truth), `pymongo` (MongoDB — transcripts, extractions, decision logs, handoffs)
+- **Testing:** `pytest` (plus stdlib `unittest`)
+- **UI Server:** Zero-dependency Python `ThreadingHTTPServer` + HTML/CSS/ES Modules + WebGL GLSL shader (`orb.js`)
+
+---
+
+## Installation & Setup Guide
+
+```powershell
+cd voice-ai-agent
+
+# 1. Create Python 3.12 virtual environment (if not already present)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Configure environment variables (never commit .env)
+Copy-Item .env.example .env
+```
+
+### Run the Web Console (Zero External Services Needed)
+
+```powershell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m shramii.ui.server
+```
+
+Open **`http://127.0.0.1:8000`** in your browser.
+
+### Initialize Live PostgreSQL & MongoDB (When Available)
+
+```powershell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m shramii.db.postgres.init_db
+.\.venv\Scripts\python.exe -m shramii.db.mongodb.init_mongo
+```
+
+### Run Automated Tests
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest tests -v -p no:cacheprovider
+```
+
+---
+
+## System Architecture
+
+```text
+Public Landing (#landing) ──┐
+Light SaaS Dashboard        ├──> src/shramii/ui/server.py (16 JSON routes)
+Dark Voice Simulator        ┘           │
+                                        ▼
+                            ShramiiSystemPipeline (Phase 4)
+                     ┌──────────────────┼──────────────────┐
+                     ▼                  ▼                  ▼
+         LangGraph StateGraph   SchedulingEngine    Persistence Interfaces
+         (calling, understand,  (skill/zone/hold/   (PostgreSQL call_responses
+          safety, RAG, handoff)  expire/rollback)    & MongoDB logs/handoffs)
+```
+
+### Project Structure
+
+```text
+src/shramii/
+├── config.py                 # Slot windows, settings & constants
+├── policies.py               # Pure do-not-call & priority routing guards
+├── observability.py          # LangSmith config + local structured tracing
+├── models/                   # Pydantic models (intent, appliance, customer, safety, decision, status)
+├── state/workflow_state.py   # Shared LangGraph TypedDict state
+├── data/                     # Mock JSON (3 technicians, 10 visits, 4 waiting list, 7 FAQs)
+├── rag/knowledge_base.py     # Grounded multilingual FAQ/pricing retrieval
+├── workflow/                 # calling, understanding, safety_guard, responses, graph (StateGraph)
+├── scheduling/               # Deterministic engine, in-memory + PostgreSQL repos, CLI demo
+├── db/                       # schema.sql, init_db.py, MongoDB validators, persistence interfaces
+├── integration/pipeline.py   # Connected end-to-end pipeline
+└── ui/                       # HTTP server, backend adapter, static HTML/CSS/JS/WebGL orb
+tests/                        # 76 tests across Phases 1–5 + live-service gates
+docs/                         # Assumptions, DB design, testing report, demo script
+```
+
+---
+
+## Documentation Index
+
+- [docs/assumptions.md](docs/assumptions.md) — 4-slot capacity, status semantics, do-not-call policy
+- [docs/database_design.md](docs/database_design.md) — PostgreSQL ER diagram, unique-slot guards, MongoDB `$jsonSchema`
+- [docs/testing_report.md](docs/testing_report.md) — Full Phase 1–6 test matrix (mock vs real LangGraph vs live DB)
+- [docs/demo_script.md](docs/demo_script.md) — Step-by-step live demonstration script
+
+---
+
+## Known Limitations
+
+1. **Live databases unavailable locally:** PostgreSQL (`127.0.0.1:5432`) and MongoDB (`127.0.0.1:27017`) are not installed/running in this environment; live DB tests are cleanly skipped.
+2. **LLM & LangSmith unconfigured:** No `.env` with `OPENAI_API_KEY` or `LANGSMITH_API_KEY` is configured; the UI simulator uses a clearly labeled deterministic demo extractor (`demo_deterministic`) and local structured traces (`local_structured_log`).
+3. **No real telephony:** Push-to-Talk uses the browser's optional **Web Speech API** where supported, with full text-only fallback. No Twilio/SIP/external STT-TTS service is connected.
+4. **3D orb attribution:** Inspired by *Reactive Orb* by vladkolokolnikov (**CC BY 4.0**) on [Spline Community](https://app.spline.design/community/file/306ca2a5-d1ab-46ac-a27c-198575c82db0). Implemented locally with WebGL SDF raymarching (zero external CDN fetches).
