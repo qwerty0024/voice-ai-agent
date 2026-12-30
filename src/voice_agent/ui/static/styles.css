@@ -644,6 +644,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   .dash-main, .sidebar.is-collapsed + .dash-main { margin-left: 0; }
   .mobile-menu-btn { display: inline-flex; }
   .dash-content { padding: 18px 16px 48px; }
+  .dash-topbar { flex-wrap: wrap; padding: 12px 16px; gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -250,7 +250,18 @@ class VoiceAgentSystemPipeline:
             return self.graph.invoke(Command(resume=resume_value), config=config)
 
         def _recover(exc: Exception) -> dict[str, Any]:
-            ctx = self._thread_context.get(thread_id, {})
+            ctx = dict(self._thread_context.get(thread_id, {}))
+            if not ctx:
+                # After an app restart `_thread_context` is empty; read correlation IDs from durable checkpoint.
+                try:
+                    snap = self.graph.get_state(config)
+                    vals = getattr(snap, "values", None) or {}
+                    if isinstance(vals, dict):
+                        for k in ("call_id", "visit_id", "customer_id"):
+                            if vals.get(k):
+                                ctx[k] = str(vals[k])
+                except Exception:
+                    pass
             orig_call_id = ctx.get("call_id", f"RECOVERY-{thread_id}")
             orig_visit_id = ctx.get("visit_id", "UNKNOWN")
             orig_customer_id = ctx.get("customer_id", "UNKNOWN")

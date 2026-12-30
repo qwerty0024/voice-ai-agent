@@ -4,7 +4,7 @@
 
 An internship project built with **Python 3.12, LangGraph, LangChain, Pydantic, PostgreSQL, MongoDB**, and a zero-dependency **Balanced 3D + Premium SaaS** web console.
 
-> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration, deterministic scheduling, the web UI, **live Docker PostgreSQL 16 + MongoDB 7 databases**, and **real remote LangSmith APAC traces** are verified (**78 passed, 0 failed, 0 skipped**). Only `OPENAI_API_KEY` remains unconfigured locally, so the UI simulator uses the labeled deterministic demo extractor.
+> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration with **durable PostgreSQL checkpointing (`PostgresSaver`)**, deterministic scheduling backed by **live PostgreSQL 16 (`PostgresSchedulingRepository`)**, **live MongoDB 7 (`MongoLogRepositories`)** with restart hydration, **real remote LangSmith APAC traces**, and **live Gemini (`gemini-3.5-flash-lite`) multilingual extraction** are verified (**97 passed, 0 failed, 0 skipped**). Set `VOICE_AGENT_DATA_MODE=memory` or `VOICE_AGENT_CHECKPOINTER=memory` for explicit offline/demo `MemorySaver` mode.
 
 ---
 
@@ -70,6 +70,7 @@ docker compose ps
 
 $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m voice_agent.db.postgres.init_db
+.\.venv\Scripts\python.exe -m voice_agent.db.postgres.init_checkpoints
 .\.venv\Scripts\python.exe -m voice_agent.db.mongodb.init_mongo
 ```
 

@@ -46,6 +46,7 @@ from voice_agent.workflow import (
     detect_safety_hazards,
     is_vague_time_phrase,
 )
+from voice_agent.workflow.graph import close_checkpointer, create_checkpointer
 
 
 def _port_open(host: str, port: int, timeout: float = 0.25) -> bool:
@@ -335,46 +336,171 @@ class _HybridMongoRepo:
 class VoiceAgentUIBackend:
     """Stateful UI service delegating all operations to existing Phase 1-4 modules."""
 
-    def __init__(self, *, service_date: str | None = None, enable_live_db_mirror: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        service_date: str | None = None,
+        enable_live_db_mirror: bool = True,
+        force_in_memory: bool = False,
+        postgres_dsn: str | None = None,
+        mongodb_uri: str | None = None,
+        mongodb_db: str | None = None,
+    ) -> None:
         settings = get_settings()
         self.service_date = service_date or str(settings.target_service_date)
         self.enable_live_db_mirror = enable_live_db_mirror
+        self.force_in_memory = force_in_memory or (
+            os.getenv("VOICE_AGENT_DATA_MODE", "auto").strip().lower() in {"memory", "in_memory", "mock", "demo"}
+        )
+        self._postgres_dsn = postgres_dsn or settings.postgres_dsn
+        self._mongodb_uri = mongodb_uri or settings.mongodb_uri
+        self._mongodb_db = mongodb_db or settings.mongodb_db
         self._lock = threading.Lock()
+        self.pg_port_open = False
+        self.pg_connected = False
+        self.pg_error: str | None = None
+        self.mongo_port_open = False
+        self.mongo_connected = False
+        self.mongo_error: str | None = None
+        self.pg_live_active = False
+        self.mongo_live_active = False
+        self.repository_name = "InMemorySchedulingRepository"
+        self.mongo_repository_name = "_InMemoryMongoRepo"
+        self.data_mode = "in_memory_mock"
         self.reset()
 
+    def _hydrate_live_events(self, pg_event_repo: PostgresCallEventRepository, mem: _InMemoryEventRepo) -> None:
+        for ev in pg_event_repo.list_events():
+            key = (ev["call_id"], int(ev["sequence_no"]))
+            mem.rows[key] = dict(ev)
+
+    def _hydrate_live_mongo(self, live_repo: MongoLogRepositories, mem: _InMemoryMongoRepo) -> None:
+        for doc in live_repo.list_transcripts():
+            mem.transcripts[doc["call_id"]] = dict(doc)
+        for doc in live_repo.list_extracted_details():
+            key = f"{doc['call_id']}:{doc.get('prompt_version', 'v1')}"
+            mem.extracted[key] = dict(doc)
+        for doc in live_repo.list_decision_logs():
+            key = f"{doc['call_id']}:{doc['action']}"
+            mem.decisions[key] = dict(doc)
+        for doc in live_repo.list_handoffs():
+            mem.handoffs[doc["handoff_id"]] = dict(doc)
+
     def reset(self) -> dict[str, Any]:
-        """Reset the in-memory mock workspace back to Phase 1 seed data."""
+        """Connect to live PostgreSQL/MongoDB when available, else use in-memory fallback."""
         with self._lock:
-            self.repo = InMemorySchedulingRepository(seed_mock_data=True)
+            self.pg_port_open = False
+            self.pg_connected = False
+            self.pg_error = None
+            self.mongo_port_open = False
+            self.mongo_connected = False
+            self.mongo_error = None
+
+            pg_sched_repo: PostgresSchedulingRepository | None = None
+            pg_event_repo: PostgresCallEventRepository | None = None
+            live_mongo_repo: MongoLogRepositories | None = None
+
+            mem_events = _InMemoryEventRepo()
+            mem_mongo = _InMemoryMongoRepo()
+
+            if self.enable_live_db_mirror and not self.force_in_memory:
+                self.pg_port_open = _port_open("127.0.0.1", 5432)
+                candidate_pg = PostgresSchedulingRepository(self._postgres_dsn)
+                candidate_ev = PostgresCallEventRepository(self._postgres_dsn)
+                try:
+                    if candidate_pg.ping():
+                        pg_sched_repo = candidate_pg
+                        pg_event_repo = candidate_ev
+                        self.pg_connected = True
+                        self._hydrate_live_events(pg_event_repo, mem_events)
+                except Exception as exc:
+                    self.pg_error = f"{type(exc).__name__}: {exc}"[:240]
+
+                self.mongo_port_open = _port_open("127.0.0.1", 27017)
+                candidate_mongo = MongoLogRepositories(self._mongodb_uri, self._mongodb_db)
+                try:
+                    if candidate_mongo.ping():
+                        live_mongo_repo = candidate_mongo
+                        self.mongo_connected = True
+                        self._hydrate_live_mongo(live_mongo_repo, mem_mongo)
+                except Exception as exc:
+                    self.mongo_error = f"{type(exc).__name__}: {exc}"[:240]
+
+            self.pg_live_active = self.pg_connected and pg_sched_repo is not None
+            self.mongo_live_active = self.mongo_connected and live_mongo_repo is not None
+
+            if self.pg_live_active and pg_sched_repo is not None:
+                self.repo: Any = pg_sched_repo
+                self.pg_sched_repo: PostgresSchedulingRepository | None = pg_sched_repo
+                self.repository_name = "PostgresSchedulingRepository"
+            else:
+                self.repo = InMemorySchedulingRepository(seed_mock_data=True)
+                self.pg_sched_repo = None
+                self.repository_name = "InMemorySchedulingRepository"
+
             self.engine = SchedulingEngine(self.repo)
-            settings = get_settings()
-            self.pg_live_active = self.enable_live_db_mirror and _port_open("127.0.0.1", 5432)
-            self.mongo_live_active = self.enable_live_db_mirror and _port_open("127.0.0.1", 27017)
+            self.mongo_repository_name = "MongoLogRepositories" if self.mongo_live_active else "_InMemoryMongoRepo"
 
-            self.pg_sched_repo = PostgresSchedulingRepository(settings.postgres_dsn) if self.pg_live_active else None
-            pg_event_repo = PostgresCallEventRepository(settings.postgres_dsn) if self.pg_live_active else None
-            live_mongo_repo = MongoLogRepositories(settings.mongodb_uri, settings.mongodb_db) if self.mongo_live_active else None
+            if self.pg_live_active and self.mongo_live_active:
+                self.data_mode = "live_postgres_mongo"
+            elif self.pg_live_active:
+                self.data_mode = "live_postgres_only"
+            elif self.force_in_memory or not self.enable_live_db_mirror:
+                self.data_mode = "in_memory_mock"
+            else:
+                self.data_mode = "in_memory_fallback"
 
-            self.event_repo = _HybridEventRepo(_InMemoryEventRepo(), pg_event_repo)
-            self.mongo_repo = _HybridMongoRepo(_InMemoryMongoRepo(), live_mongo_repo)
+            self.event_repo = _HybridEventRepo(mem_events, pg_event_repo)
+            self.mongo_repo = _HybridMongoRepo(mem_mongo, live_mongo_repo)
 
             self.llm_mode = "demo_deterministic"
             extractor: Any = _DemoDeterministicExtractor()
-            env_provider = os.getenv("VOICE_AGENT_LLM_PROVIDER", "").strip().lower()
-            has_openai = bool(os.getenv("OPENAI_API_KEY", "").strip())
-            has_gemini = bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip())
-            selected_provider = env_provider or ("openai" if has_openai else ("gemini" if has_gemini else ""))
-            if selected_provider in ("openai", "gemini", "google", "google_genai"):
-                normalized = "gemini" if selected_provider in ("google", "google_genai", "gemini") else "openai"
-                has_key = has_openai if normalized == "openai" else has_gemini
-                if has_key:
-                    default_model = "gpt-4o-mini" if normalized == "openai" else "gemini-3.5-flash-lite"
-                    chosen_model = os.getenv("VOICE_AGENT_LLM_MODEL", "").strip() or default_model
-                    try:
-                        extractor = build_langchain_extractor(provider=normalized, model_name=chosen_model)
-                        self.llm_mode = f"live:{normalized}/{chosen_model}"
-                    except Exception:
-                        self.llm_mode = "demo_deterministic"
+            if not self.force_in_memory:
+                env_provider = os.getenv("VOICE_AGENT_LLM_PROVIDER", "").strip().lower()
+                has_openai = bool(os.getenv("OPENAI_API_KEY", "").strip())
+                has_gemini = bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip())
+                selected_provider = env_provider or ("openai" if has_openai else ("gemini" if has_gemini else ""))
+                if selected_provider in ("openai", "gemini", "google", "google_genai"):
+                    normalized = "gemini" if selected_provider in ("google", "google_genai", "gemini") else "openai"
+                    has_key = has_openai if normalized == "openai" else has_gemini
+                    if has_key:
+                        default_model = "gpt-4o-mini" if normalized == "openai" else "gemini-3.5-flash-lite"
+                        chosen_model = os.getenv("VOICE_AGENT_LLM_MODEL", "").strip() or default_model
+                        try:
+                            extractor = build_langchain_extractor(provider=normalized, model_name=chosen_model)
+                            self.llm_mode = f"live:{normalized}/{chosen_model}"
+                        except Exception:
+                            self.llm_mode = "demo_deterministic"
+
+            previous_cp = getattr(self, "checkpointer", None)
+            if previous_cp is not None:
+                close_checkpointer(previous_cp)
+
+            cp_pref = os.getenv("VOICE_AGENT_CHECKPOINTER", "auto").strip().lower()
+            want_pg_cp = (
+                self.pg_live_active
+                and not self.force_in_memory
+                and cp_pref not in {"memory", "memory_saver", "demo"}
+            )
+            self.checkpointer_error: str | None = None
+            if want_pg_cp:
+                try:
+                    self.checkpointer = create_checkpointer(
+                        use_postgres=True,
+                        postgres_dsn=self._postgres_dsn,
+                        auto_setup=True,
+                    )
+                    self.checkpointer_name = "PostgresSaver"
+                    self.durable_checkpointing = True
+                except Exception as exc:
+                    self.checkpointer_error = f"{type(exc).__name__}: {exc}"[:240]
+                    self.checkpointer = create_checkpointer(use_postgres=False)
+                    self.checkpointer_name = "MemorySaver"
+                    self.durable_checkpointing = False
+            else:
+                self.checkpointer = create_checkpointer(use_postgres=False)
+                self.checkpointer_name = "MemorySaver"
+                self.durable_checkpointing = False
 
             self.pipeline = VoiceAgentSystemPipeline(
                 scheduling_engine=self.engine,
@@ -384,31 +510,63 @@ class VoiceAgentUIBackend:
                 extracted_repo=self.mongo_repo,
                 decision_log_repo=self.mongo_repo,
                 extractor=extractor,
+                checkpointer=self.checkpointer,
             )
             self.active_sessions: dict[str, dict[str, Any]] = {}
             return {"ok": True, "service_date": self.service_date}
 
+    def close(self) -> None:
+        """Release any pooled database checkpointer resources cleanly."""
+        cp = getattr(self, "checkpointer", None)
+        if cp is not None:
+            close_checkpointer(cp)
+
     def get_integration_status(self) -> dict[str, Any]:
         pg_open = _port_open("127.0.0.1", 5432)
         mongo_open = _port_open("127.0.0.1", 27017)
+        pg_live_ok = bool(self.pg_connected and self.event_repo.last_live_error is None)
+        mongo_live_ok = bool(self.mongo_connected and self.mongo_repo.last_live_error is None)
         langsmith = get_langsmith_config_summary()
         return {
             "service_date": self.service_date,
-            "data_mode": "in_memory_mock",
+            "data_mode": self.data_mode,
+            "repository_selected": self.repository_name,
             "slots_per_technician": SLOTS_PER_TECHNICIAN,
             "slot_windows": {k: f"{v[0]}-{v[1]}" for k, v in DAILY_SLOT_WINDOWS.items()},
             "services": [
                 {
                     "name": "LangGraph Workflow Engine",
                     "status": "active",
-                    "mode": "real_stategraph_memorysaver",
-                    "detail": "Compiled StateGraph with conditional routing, interrupts, and MemorySaver checkpointer.",
+                    "mode": (
+                        "real_stategraph_postgres_saver"
+                        if self.durable_checkpointing
+                        else "real_stategraph_memorysaver"
+                    ),
+                    "checkpointer": self.checkpointer_name,
+                    "durable_checkpointing": self.durable_checkpointing,
+                    "error": self.checkpointer_error,
+                    "detail": (
+                        "Compiled StateGraph with conditional routing, interrupts, and durable PostgreSQL PostgresSaver checkpointer."
+                        if self.durable_checkpointing
+                        else (
+                            f"Compiled StateGraph using MemorySaver fallback ({self.checkpointer_error})."
+                            if self.checkpointer_error
+                            else "Compiled StateGraph with conditional routing, interrupts, and MemorySaver checkpointer (offline/demo mode)."
+                        )
+                    ),
                 },
                 {
                     "name": "Scheduling Engine",
                     "status": "active",
-                    "mode": "in_memory_mock_repository",
-                    "detail": "Deterministic Python engine enforcing skill/zone checks, holds, expiry, and rollback.",
+                    "mode": "postgres_repository" if self.pg_connected else "in_memory_mock_repository",
+                    "repository": self.repository_name,
+                    "live_persistence_operational": pg_live_ok,
+                    "fallback_active": not self.pg_connected,
+                    "detail": (
+                        "Deterministic Python engine backed by live PostgreSQL 16 (PostgresSchedulingRepository)."
+                        if self.pg_connected
+                        else "Deterministic Python engine using InMemorySchedulingRepository fallback."
+                    ),
                 },
                 {
                     "name": "LLM Extraction",
@@ -422,29 +580,49 @@ class VoiceAgentUIBackend:
                 },
                 {
                     "name": "PostgreSQL (Source of Truth)",
-                    "status": "active" if self.pg_live_active else ("available" if pg_open else "unavailable"),
-                    "mode": "live_write_through" if self.pg_live_active else ("port_open" if pg_open else "port_closed"),
+                    "status": "active" if pg_live_ok else ("error" if self.pg_connected and self.event_repo.last_live_error else ("port_open_not_connected" if pg_open else "unavailable")),
+                    "mode": "live_postgres_repository" if pg_live_ok else ("in_memory_fallback" if pg_open else "port_closed"),
+                    "port_open": pg_open,
+                    "connection_ok": self.pg_connected,
+                    "repository": self.repository_name,
+                    "live_persistence_operational": pg_live_ok,
+                    "fallback_active": not self.pg_connected,
+                    "error": self.event_repo.last_live_error or self.pg_error,
                     "detail": (
-                        "Port 5432 reachable — call_responses and visit actions mirror to live PostgreSQL (in-memory fallback preserved)."
-                        if self.pg_live_active
+                        f"Connected via SELECT 1 — {self.repository_name} active for bookings, holds, and call_responses."
+                        if pg_live_ok
                         else (
-                            "Port 5432 reachable. Live tests in test_phase4_live_services.py."
-                            if pg_open
-                            else "127.0.0.1:5432 closed. Using InMemorySchedulingRepository; live DB not verified."
+                            f"PostgreSQL write error: {self.event_repo.last_live_error}"
+                            if self.pg_connected and self.event_repo.last_live_error
+                            else (
+                                f"Port 5432 open, NOT connected (using InMemorySchedulingRepository). {self.pg_error or ''}".strip()
+                                if pg_open
+                                else "127.0.0.1:5432 closed. Using InMemorySchedulingRepository fallback."
+                            )
                         )
                     ),
                 },
                 {
                     "name": "MongoDB (Logs & Handoffs)",
-                    "status": "active" if self.mongo_live_active else ("available" if mongo_open else "unavailable"),
-                    "mode": "live_write_through" if self.mongo_live_active else ("port_open" if mongo_open else "port_closed"),
+                    "status": "active" if mongo_live_ok else ("error" if self.mongo_connected and self.mongo_repo.last_live_error else ("port_open_not_connected" if mongo_open else "unavailable")),
+                    "mode": "live_mongo_repository" if mongo_live_ok else ("in_memory_fallback" if mongo_open else "port_closed"),
+                    "port_open": mongo_open,
+                    "connection_ok": self.mongo_connected,
+                    "repository": self.mongo_repository_name,
+                    "live_persistence_operational": mongo_live_ok,
+                    "fallback_active": not self.mongo_connected,
+                    "error": self.mongo_repo.last_live_error or self.mongo_error,
                     "detail": (
-                        "Port 27017 reachable — transcripts, extractions, decisions, and handoffs persist to live MongoDB (in-memory fallback preserved)."
-                        if self.mongo_live_active
+                        "Connected via admin ping — MongoLogRepositories persisting and reloading transcripts, extracted_details, decision_logs, and human_handoffs."
+                        if mongo_live_ok
                         else (
-                            "Port 27017 reachable. Live tests in test_phase4_live_services.py."
-                            if mongo_open
-                            else "127.0.0.1:27017 closed. Using in-memory transcript/handoff store; live DB not verified."
+                            f"MongoDB write error: {self.mongo_repo.last_live_error}"
+                            if self.mongo_connected and self.mongo_repo.last_live_error
+                            else (
+                                f"Port 27017 open, NOT connected (using _InMemoryMongoRepo). {self.mongo_error or ''}".strip()
+                                if mongo_open
+                                else "127.0.0.1:27017 closed. Using _InMemoryMongoRepo fallback."
+                            )
                         )
                     ),
                 },

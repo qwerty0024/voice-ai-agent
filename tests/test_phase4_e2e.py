@@ -455,16 +455,18 @@ class TestPhase4EndToEndWorkflows(unittest.TestCase):
         self.assertEqual(res["state"]["db_write_status"], "failed")
 
     def test_checkpointer_factory_memory_default_and_postgres_requirement(self) -> None:
+        from unittest.mock import patch
         from langgraph.checkpoint.memory import MemorySaver
         from voice_agent.workflow.graph import create_checkpointer
 
         cp = create_checkpointer(use_postgres=False)
         self.assertIsInstance(cp, MemorySaver)
 
-        # In this environment `langgraph-checkpoint-postgres` is not installed, so fail clearly
-        with self.assertRaises(RuntimeError) as ctx:
-            create_checkpointer(use_postgres=True, postgres_dsn="postgresql://u:p@localhost/db")
-        self.assertIn("langgraph-checkpoint-postgres", str(ctx.exception))
+        # Simulate missing `langgraph-checkpoint-postgres` package to verify clear RuntimeError.
+        with patch.dict(sys.modules, {"langgraph.checkpoint.postgres": None}):
+            with self.assertRaises(RuntimeError) as ctx:
+                create_checkpointer(use_postgres=True, postgres_dsn="postgresql://u:p@localhost/db")
+            self.assertIn("langgraph-checkpoint-postgres", str(ctx.exception))
 
 
 if __name__ == "__main__":

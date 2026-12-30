@@ -109,11 +109,48 @@ function navigate(route) {
   if (target === "handoffs") loadHandoffs();
   if (target === "activity") loadActivityLogs();
   if (target === "status") loadStatusAndKB();
+  if (target !== "overview" && target !== "activity" && target !== "status") refreshGlobalStatusBadge();
+}
+
+function formatDataModeBadge(dataMode) {
+  switch (dataMode) {
+    case "live_postgres_mongo":
+      return { label: "Live PostgreSQL + MongoDB", cls: "pill pill-blue" };
+    case "live_postgres_only":
+      return { label: "Live PostgreSQL (Mongo Fallback)", cls: "pill pill-blue" };
+    case "in_memory_fallback":
+      return { label: "In-Memory Fallback", cls: "pill pill-alert" };
+    case "in_memory_mock":
+      return { label: "Demo / In-Memory Mode", cls: "pill pill-grey" };
+    default:
+      return { label: dataMode ? String(dataMode) : "Status Unavailable", cls: "pill pill-grey" };
+  }
+}
+
+function updateGlobalModeBadge(statusPayload) {
+  const pill = document.getElementById("global-mode-pill");
+  if (!pill) return;
+  const { label, cls } = formatDataModeBadge(statusPayload?.data_mode);
+  pill.textContent = label;
+  pill.className = cls;
+  pill.title = statusPayload?.repository_selected
+    ? `Repository: ${statusPayload.repository_selected} (${statusPayload.data_mode})`
+    : `Data mode: ${statusPayload?.data_mode || "unknown"}`;
+}
+
+async function refreshGlobalStatusBadge() {
+  try {
+    const st = await api("/api/status");
+    updateGlobalModeBadge(st);
+  } catch {
+    updateGlobalModeBadge({ data_mode: null });
+  }
 }
 
 async function loadOverview() {
   try {
     const [data, sched] = await Promise.all([api("/api/overview"), api("/api/schedules")]);
+    updateGlobalModeBadge(data.integration);
     const c = data.counts;
     document.getElementById("dash-date-pill").textContent = data.service_date;
 
@@ -454,6 +491,7 @@ async function loadHandoffs() {
 
 async function loadActivityLogs() {
   const [ov, st] = await Promise.all([api("/api/overview"), api("/api/status")]);
+  updateGlobalModeBadge(st);
   document.getElementById("activity-decisions").innerHTML = ov.recent_decisions.length
     ? ov.recent_decisions
         .map((d) => `<div class="log-item"><span class="pill ${lightPill(d.action)}">${esc(d.action)}</span> ${esc(d.reason)}</div>`)
@@ -472,6 +510,7 @@ async function loadActivityLogs() {
 
 async function loadStatusAndKB() {
   const [st, faq] = await Promise.all([api("/api/status"), api("/api/faq")]);
+  updateGlobalModeBadge(st);
   document.getElementById("services-grid").innerHTML = st.services
     .map(
       (s) => `
@@ -682,4 +721,5 @@ window.addEventListener("hashchange", () => {
 });
 
 setupPushToTalk();
+refreshGlobalStatusBadge();
 navigate(window.location.hash.replace("#", "") || "landing");

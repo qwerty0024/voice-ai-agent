@@ -44,7 +44,7 @@
           </div>
           <div class="landing-trust">
             <span class="pill pill-dark-blue">Real LangGraph StateGraph</span>
-            <span class="pill pill-dark-grey">Mock In-Memory Mode</span>
+            <span class="pill pill-dark-grey">Live DB + Offline Fallback</span>
             <span class="pill pill-dark-grey">Text + Optional Web Speech PTT</span>
           </div>
         </div>
@@ -101,7 +101,7 @@
     </main>
 
     <footer class="landing-footer">
-      <span>Voice AI Agent · Demo runs in-memory mock data (no live telephony or external DB connected).</span>
+      <span>Voice AI Agent · Live PostgreSQL + MongoDB when connected, with safe in-memory fallback (no real telephony).</span>
       <span>3D visual inspired by <a href="https://app.spline.design/community/file/306ca2a5-d1ab-46ac-a27c-198575c82db0" target="_blank" rel="noopener noreferrer">Reactive Orb</a> by vladkolokolnikov (CC BY 4.0).</span>
     </footer>
   </div>
@@ -145,7 +145,7 @@
             <span class="pill pill-grey" id="dash-date-pill">2026-12-30</span>
           </div>
           <div class="dash-topbar-right">
-            <span class="pill pill-blue" id="global-mode-pill">In-Memory Mock</span>
+            <span class="pill pill-grey" id="global-mode-pill">Checking Status…</span>
             <button class="btn btn-light-ghost btn-sm" id="btn-reset" type="button">Reset Data</button>
             <button class="btn btn-primary btn-sm" type="button" data-nav="simulator">Launch Simulator</button>
           </div>
@@ -178,7 +178,7 @@
 
           <!-- Visits -->
           <section id="page-visits" class="dash-page">
-            <p class="page-lead">Authoritative in-memory mirror of PostgreSQL <code>visits</code> and <code>schedules</code>. Cancelled slots keep audit history.</p>
+            <p class="page-lead">Authoritative booking ledger backed by PostgreSQL <code>visits</code> and <code>schedules</code> (with in-memory fallback). Cancelled slots keep audit history.</p>
             <div class="filter-bar">
               <input id="visits-search" class="light-input" type="search" placeholder="Search customer, visit, appliance…" aria-label="Search visits" />
               <select id="visits-status-filter" class="light-input" aria-label="Filter visits by status">
@@ -274,7 +274,7 @@
             <p class="page-lead">Unified chronological activity log from simulated decisions and local traces (remote LangSmith inactive until configured in <code>.env</code>).</p>
             <div class="split-2">
               <article class="s-card">
-                <div class="s-card-head"><h2>Decision History</h2><span class="s-muted">From in-memory decision store</span></div>
+                <div class="s-card-head"><h2>Decision History</h2><span class="s-muted">From MongoDB / active decision store</span></div>
                 <div id="activity-decisions" class="stack"></div>
               </article>
               <article class="s-card">

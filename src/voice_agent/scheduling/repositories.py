@@ -527,6 +527,395 @@ class PostgresSchedulingRepository:
     def __init__(self, dsn: str | None = None) -> None:
         self.dsn = dsn or get_settings().postgres_dsn
 
+    def ping(self) -> bool:
+        """Verify live PostgreSQL connectivity with an actual SQL query."""
+        import psycopg
+
+        with psycopg.connect(self.dsn, connect_timeout=3) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                row = cur.fetchone()
+                return bool(row and row[0] == 1)
+
+    @property
+    def visits(self) -> dict[str, dict[str, Any]]:
+        """Live read-through snapshot of `visits` keyed by `visit_id`."""
+        return self.list_visits()
+
+    @property
+    def schedules(self) -> list[dict[str, Any]]:
+        """Live read-through list of all `schedules` rows (including audit history)."""
+        return self.list_schedules()
+
+    def list_technicians(self, *, active_only: bool = True) -> list[dict[str, Any]]:
+        import psycopg
+
+        query = """
+            SELECT technician_id, full_name, phone_number, skills, service_zones,
+                   max_daily_slots, is_active
+            FROM technicians
+        """
+        if active_only:
+            query += " WHERE is_active = TRUE"
+        query += " ORDER BY technician_id"
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(query)
+                rows = cur.fetchall()
+        return [
+            {
+                "technician_id": r[0],
+                "full_name": r[1],
+                "phone_number": r[2],
+                "skills": list(r[3] or []),
+                "service_zones": list(r[4] or []),
+                "max_daily_slots": int(r[5]),
+                "is_active": bool(r[6]),
+            }
+            for r in rows
+        ]
+
+    def list_customers(self) -> dict[str, dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT customer_id, full_name, phone_number, preferred_language,
+                           service_zone, address_line, do_not_call, do_not_call_updated_at
+                    FROM customers
+                    ORDER BY customer_id
+                    """
+                )
+                rows = cur.fetchall()
+        return {
+            r[0]: {
+                "customer_id": r[0],
+                "full_name": r[1],
+                "phone_number": r[2],
+                "preferred_language": r[3],
+                "service_zone": r[4],
+                "address_line": r[5],
+                "do_not_call": bool(r[6]),
+                "do_not_call_updated_at": r[7].isoformat() if r[7] else None,
+            }
+            for r in rows
+        }
+
+    def list_visits(self) -> dict[str, dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT visit_id, customer_id, technician_id, appliance_type,
+                           issue_summary, scheduled_date, slot_code, visit_status,
+                           notes, created_at, updated_at
+                    FROM visits
+                    ORDER BY visit_id
+                    """
+                )
+                rows = cur.fetchall()
+        return {
+            r[0]: {
+                "visit_id": r[0],
+                "customer_id": r[1],
+                "technician_id": r[2],
+                "appliance_type": r[3],
+                "issue_summary": r[4],
+                "scheduled_date": str(r[5]),
+                "slot_code": r[6],
+                "visit_status": r[7],
+                "notes": r[8],
+                "created_at": r[9].isoformat() if r[9] else None,
+                "updated_at": r[10].isoformat() if r[10] else None,
+            }
+            for r in rows
+        }
+
+    def get_visit(self, visit_id: str) -> dict[str, Any] | None:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT visit_id, customer_id, technician_id, appliance_type,
+                           issue_summary, scheduled_date, slot_code, visit_status,
+                           notes, created_at, updated_at
+                    FROM visits
+                    WHERE visit_id = %s
+                    """,
+                    (visit_id,),
+                )
+                r = cur.fetchone()
+        if r is None:
+            return None
+        return {
+            "visit_id": r[0],
+            "customer_id": r[1],
+            "technician_id": r[2],
+            "appliance_type": r[3],
+            "issue_summary": r[4],
+            "scheduled_date": str(r[5]),
+            "slot_code": r[6],
+            "visit_status": r[7],
+            "notes": r[8],
+            "created_at": r[9].isoformat() if r[9] else None,
+            "updated_at": r[10].isoformat() if r[10] else None,
+        }
+
+    def list_schedules(self) -> list[dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT schedule_id, technician_id, scheduled_date, slot_code,
+                           visit_id, schedule_status, assigned_at, released_at
+                    FROM schedules
+                    ORDER BY schedule_id
+                    """
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "schedule_id": int(r[0]),
+                "technician_id": r[1],
+                "scheduled_date": str(r[2]),
+                "slot_code": r[3],
+                "visit_id": r[4],
+                "schedule_status": r[5],
+                "assigned_at": r[6].isoformat() if r[6] else None,
+                "released_at": r[7].isoformat() if r[7] else None,
+            }
+            for r in rows
+        ]
+
+    def list_schedules_for_date(self, service_date: str) -> list[dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT schedule_id, technician_id, scheduled_date, slot_code,
+                           visit_id, schedule_status, assigned_at, released_at
+                    FROM schedules
+                    WHERE scheduled_date = %s
+                    ORDER BY schedule_id
+                    """,
+                    (service_date,),
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "schedule_id": int(r[0]),
+                "technician_id": r[1],
+                "scheduled_date": str(r[2]),
+                "slot_code": r[3],
+                "visit_id": r[4],
+                "schedule_status": r[5],
+                "assigned_at": r[6].isoformat() if r[6] else None,
+                "released_at": r[7].isoformat() if r[7] else None,
+            }
+            for r in rows
+        ]
+
+    def list_waiting_list(self, service_date: str) -> list[dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT waiting_id, customer_id, appliance_type, issue_summary,
+                           preferred_date, preferred_slot_code, priority, waiting_status,
+                           assigned_visit_id, offered_technician_id, offered_date,
+                           offered_slot_code, offer_expires_at, created_at, updated_at
+                    FROM waiting_list
+                    WHERE preferred_date = %s
+                    ORDER BY created_at, waiting_id
+                    """,
+                    (service_date,),
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "waiting_id": r[0],
+                "customer_id": r[1],
+                "appliance_type": r[2],
+                "issue_summary": r[3],
+                "preferred_date": str(r[4]),
+                "preferred_slot_code": r[5],
+                "priority": r[6],
+                "waiting_status": r[7],
+                "assigned_visit_id": r[8],
+                "offered_technician_id": r[9],
+                "offered_date": str(r[10]) if r[10] else None,
+                "offered_slot_code": r[11],
+                "offer_expires_at": r[12].isoformat() if r[12] else None,
+                "created_at": r[13].isoformat() if r[13] else None,
+                "updated_at": r[14].isoformat() if r[14] else None,
+            }
+            for r in rows
+        ]
+
+    def get_waiting_entry(self, waiting_id: str) -> dict[str, Any] | None:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT waiting_id, customer_id, appliance_type, issue_summary,
+                           preferred_date, preferred_slot_code, priority, waiting_status,
+                           assigned_visit_id, offered_technician_id, offered_date,
+                           offered_slot_code, offer_expires_at, created_at, updated_at
+                    FROM waiting_list
+                    WHERE waiting_id = %s
+                    """,
+                    (waiting_id,),
+                )
+                r = cur.fetchone()
+        if r is None:
+            return None
+        return {
+            "waiting_id": r[0],
+            "customer_id": r[1],
+            "appliance_type": r[2],
+            "issue_summary": r[3],
+            "preferred_date": str(r[4]),
+            "preferred_slot_code": r[5],
+            "priority": r[6],
+            "waiting_status": r[7],
+            "assigned_visit_id": r[8],
+            "offered_technician_id": r[9],
+            "offered_date": str(r[10]) if r[10] else None,
+            "offered_slot_code": r[11],
+            "offer_expires_at": r[12].isoformat() if r[12] else None,
+            "created_at": r[13].isoformat() if r[13] else None,
+            "updated_at": r[14].isoformat() if r[14] else None,
+        }
+
+    def confirm_visit_tx(self, visit_id: str) -> dict[str, Any]:
+        """Atomically confirm a visit in PostgreSQL while keeping its slot locked."""
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE visits
+                    SET visit_status = 'confirmed', updated_at = NOW()
+                    WHERE visit_id = %s
+                    RETURNING visit_id, customer_id, technician_id, scheduled_date, slot_code, visit_status
+                    """,
+                    (visit_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise KeyError(f"Visit not found: {visit_id}")
+            conn.commit()
+        return {
+            "visit_id": row[0],
+            "customer_id": row[1],
+            "technician_id": row[2],
+            "scheduled_date": str(row[3]),
+            "slot_code": row[4],
+            "visit_status": row[5],
+        }
+
+    def mark_waiting_list_offered_tx(
+        self,
+        waiting_id: str,
+        *,
+        offered_technician_id: str,
+        offered_date: str,
+        offered_slot_code: str,
+    ) -> dict[str, Any]:
+        return self.hold_waiting_list_offer_tx(
+            waiting_id,
+            offered_technician_id=offered_technician_id,
+            offered_date=offered_date,
+            offered_slot_code=offered_slot_code,
+        )
+
+    def promote_waiting_list_tx(
+        self,
+        waiting_id: str,
+        *,
+        service_date: str,
+        technician_id: str,
+        slot_code: str,
+    ) -> dict[str, Any]:
+        """Promote a waiting-list entry after customer acceptance (atomic PostgreSQL tx)."""
+        entry = self.get_waiting_entry(waiting_id)
+        if entry is not None and entry.get("assigned_visit_id"):
+            return self.accept_waiting_list_offer_tx(waiting_id)
+
+        import psycopg
+
+        new_visit_id = f"VISIT-WL-{uuid.uuid4().hex[:6].upper()}"
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT customer_id, appliance_type, issue_summary
+                    FROM waiting_list
+                    WHERE waiting_id = %s
+                    FOR UPDATE
+                    """,
+                    (waiting_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise KeyError(f"Waiting-list entry not found: {waiting_id}")
+                customer_id, appliance_type, issue_summary = row
+                cur.execute(
+                    """
+                    INSERT INTO visits (
+                        visit_id, customer_id, technician_id, appliance_type,
+                        issue_summary, scheduled_date, slot_code, visit_status, notes
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'confirmed', %s)
+                    """,
+                    (
+                        new_visit_id,
+                        customer_id,
+                        technician_id,
+                        appliance_type,
+                        issue_summary,
+                        service_date,
+                        slot_code,
+                        f"Promoted from waiting list {waiting_id} after customer acceptance",
+                    ),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO schedules (
+                        technician_id, scheduled_date, slot_code, visit_id, schedule_status
+                    )
+                    VALUES (%s, %s, %s, %s, 'booked')
+                    """,
+                    (technician_id, service_date, slot_code, new_visit_id),
+                )
+                cur.execute(
+                    """
+                    UPDATE waiting_list
+                    SET waiting_status = 'promoted',
+                        assigned_visit_id = %s,
+                        updated_at = NOW()
+                    WHERE waiting_id = %s
+                    """,
+                    (new_visit_id, waiting_id),
+                )
+            conn.commit()
+        return self.get_visit(new_visit_id) or {"visit_id": new_visit_id, "visit_status": "confirmed"}
+
     def mark_customer_do_not_call(self, customer_id: str) -> bool:
         """Explicit persistent opt-out update; never cleared by seeding."""
         import psycopg

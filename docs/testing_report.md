@@ -10,9 +10,9 @@ Executed with **CPython 3.12.13** inside `.venv` against running Docker containe
 
 | Metric | Result |
 | --- | ---: |
-| **Previous Baseline** | `78 passed, 0 failed, 0 skipped` |
-| **New Unit Suite (`test_llm_providers_and_errors.py`)** | `7 passed, 0 failed, 0 skipped` |
-| **Current Total** | **85 passed, 0 failed, 0 skipped** |
+| **Previous Baseline** | `92 passed, 0 failed, 0 skipped` |
+| **New Phase 7 Durable Checkpointing Suite (`test_phase7_durable_checkpointing.py`)** | `5 passed, 0 failed, 0 skipped` |
+| **Current Total** | **97 passed, 0 failed, 0 skipped** |
 
 *(Mock/deterministic unit tests are clearly separated from live database, LangSmith, and Gemini API verification below.)*
 
@@ -30,6 +30,8 @@ Executed with **CPython 3.12.13** inside `.venv` against running Docker containe
 | `test_phase5_ui.py` | 5 | 0 | Local HTTP server + real backend | Static assets, brand colour checks, API flows, invalid-action `400`, FAQ multilingual fee vs repair cost |
 | `test_training_examples_jsonl.py` | 2 | 0 | Offline schema validation | 10 multilingual training records validated against `ExtractedCustomerInfo` |
 | `test_llm_providers_and_errors.py` | 7 | 0 | Offline / mocked LLM errors | OpenAI/Gemini provider config, aliases, missing key, invalid-key redaction, `TimeoutError`, `ValidationError` fallback to human review |
+| `test_live_db_integration.py` | **7** | 0 | **Live PG + Live MongoDB + Fallback** | Real `PostgresSchedulingRepository` load, confirm/cancel persistence across restart, audit history, concurrent double-booking prevention, waiting-list hold & atomic accept, MongoDB transcript/handoff restart hydration, honest disconnection fallback |
+| `test_phase7_durable_checkpointing.py` | **5** | 0 | **Live PG PostgresSaver + Fallback** | Idempotent checkpoint tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`), clarification interrupt→restart→resume state preservation, safety handoff interrupt→restart→resume, concurrent thread isolation, explicit `MemorySaver` offline fallback |
 
 ## Live Gemini Extraction Verification (`gemini-3.5-flash-lite`)
 

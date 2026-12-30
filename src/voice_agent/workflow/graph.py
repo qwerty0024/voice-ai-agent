@@ -259,8 +259,15 @@ def create_checkpointer(
     *,
     use_postgres: bool = False,
     postgres_dsn: str | None = None,
+    auto_setup: bool = True,
 ) -> Any:
-    """Return a LangGraph checkpointer (`MemorySaver` for tests, `PostgresSaver` for prod)."""
+    """Return a LangGraph checkpointer (`MemorySaver` for tests/offline, `PostgresSaver` for durable prod).
+
+    When `use_postgres=True`, opens a `psycopg_pool.ConnectionPool` configured with
+    `autocommit=True` and `prepare_threshold=0` as required by `PostgresSaver`, runs
+    `saver.setup()` idempotently when `auto_setup=True`, and attaches the pool so
+    callers can release it cleanly via `close_checkpointer(checkpointer)`.
+    """
     if not use_postgres:
         from langgraph.checkpoint.memory import MemorySaver
 
@@ -274,10 +281,44 @@ def create_checkpointer(
             "Install it in production or use `use_postgres=False` (MemorySaver) for tests."
         ) from exc
 
+    try:
+        from psycopg_pool import ConnectionPool
+    except ImportError as exc:
+        raise RuntimeError(
+            "Durable PostgreSQL checkpointing requires `psycopg-pool`. "
+            "Install it with `pip install -r requirements.txt`."
+        ) from exc
+
     from voice_agent.config import get_settings
 
     dsn = postgres_dsn or get_settings().postgres_dsn
-    return PostgresSaver.from_conn_string(dsn)
+    pool = ConnectionPool(
+        conninfo=dsn,
+        max_size=10,
+        open=True,
+        kwargs={"autocommit": True, "prepare_threshold": 0},
+    )
+    try:
+        saver = PostgresSaver(pool)
+        if auto_setup:
+            saver.setup()
+        # Attach pool reference for deterministic cleanup on shutdown/reset.
+        setattr(saver, "_voice_agent_pool", pool)
+        return saver
+    except Exception:
+        pool.close()
+        raise
+
+
+def close_checkpointer(checkpointer: Any) -> None:
+    """Safely close any connection pool attached to a PostgreSQL checkpointer."""
+    pool = getattr(checkpointer, "_voice_agent_pool", None)
+    if pool is not None:
+        try:
+            pool.close()
+        except Exception:
+            pass
+        setattr(checkpointer, "_voice_agent_pool", None)
 
 
 def build_workflow_graph(

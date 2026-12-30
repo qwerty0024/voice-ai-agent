@@ -26,7 +26,7 @@ class TestPhase5UI(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.backend = VoiceAgentUIBackend()
+        cls.backend = VoiceAgentUIBackend(force_in_memory=True)
         cls.server = create_server(host="127.0.0.1", port=0, backend=cls.backend)
         cls.port = cls.server.server_address[1]
         cls.base_url = f"http://127.0.0.1:{cls.port}"

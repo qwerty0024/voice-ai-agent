@@ -73,6 +73,44 @@ class PostgresCallEventRepository:
     def __init__(self, dsn: str | None = None) -> None:
         self.dsn = dsn or get_settings().postgres_dsn
 
+    def ping(self) -> bool:
+        import psycopg
+
+        with psycopg.connect(self.dsn, connect_timeout=3) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                row = cur.fetchone()
+                return bool(row and row[0] == 1)
+
+    def list_events(self) -> list[dict[str, Any]]:
+        import psycopg
+
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT call_id, sequence_no, visit_id, customer_id, menu_option,
+                           response_type, language_detected, transcript_mongo_id, recorded_at
+                    FROM call_responses
+                    ORDER BY recorded_at, call_id, sequence_no
+                    """
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "call_id": r[0],
+                "sequence_no": int(r[1]),
+                "visit_id": r[2],
+                "customer_id": r[3],
+                "menu_option": r[4],
+                "response_type": r[5],
+                "language_detected": r[6],
+                "transcript_mongo_id": r[7],
+                "recorded_at": r[8].isoformat() if r[8] else None,
+            }
+            for r in rows
+        ]
+
     def save_event(self, event: dict[str, Any]) -> None:
         self.save_events([event])
 
@@ -128,7 +166,83 @@ class MongoLogRepositories:
     def _get_client(self) -> Any:
         from pymongo import MongoClient
 
-        return MongoClient(self.uri)
+        return MongoClient(self.uri, serverSelectionTimeoutMS=3000)
+
+    def ping(self) -> bool:
+        client = self._get_client()
+        try:
+            res = client.admin.command("ping")
+            return bool(res.get("ok") == 1)
+        finally:
+            client.close()
+
+    def get_transcript(self, call_id: str) -> dict[str, Any] | None:
+        client = self._get_client()
+        try:
+            doc = client[self.db_name][TRANSCRIPTS_COLLECTION].find_one(
+                {"call_id": call_id}, {"_id": 0}
+            )
+            return dict(doc) if doc else None
+        finally:
+            client.close()
+
+    def list_transcripts(self) -> list[dict[str, Any]]:
+        client = self._get_client()
+        try:
+            docs = list(
+                client[self.db_name][TRANSCRIPTS_COLLECTION]
+                .find({}, {"_id": 0})
+                .sort("created_at", 1)
+            )
+            return [dict(d) for d in docs]
+        finally:
+            client.close()
+
+    def list_extracted_details(self) -> list[dict[str, Any]]:
+        client = self._get_client()
+        try:
+            docs = list(
+                client[self.db_name][EXTRACTED_DETAILS_COLLECTION]
+                .find({}, {"_id": 0})
+                .sort("created_at", 1)
+            )
+            return [dict(d) for d in docs]
+        finally:
+            client.close()
+
+    def list_decision_logs(self) -> list[dict[str, Any]]:
+        client = self._get_client()
+        try:
+            docs = list(
+                client[self.db_name][DECISION_LOGS_COLLECTION]
+                .find({}, {"_id": 0})
+                .sort("created_at", 1)
+            )
+            return [dict(d) for d in docs]
+        finally:
+            client.close()
+
+    def list_handoffs(self) -> list[dict[str, Any]]:
+        client = self._get_client()
+        try:
+            docs = list(
+                client[self.db_name][HUMAN_HANDOFFS_COLLECTION]
+                .find({}, {"_id": 0})
+                .sort("created_at", 1)
+            )
+            return [dict(d) for d in docs]
+        finally:
+            client.close()
+
+    def get_handoff(self, handoff_id: str) -> dict[str, Any] | None:
+        client = self._get_client()
+        try:
+            doc = client[self.db_name][HUMAN_HANDOFFS_COLLECTION].find_one(
+                {"handoff_id": handoff_id}, {"_id": 0}
+            )
+            return dict(doc) if doc else None
+        finally:
+            client.close()
 
     def upsert_transcript(self, doc: dict[str, Any]) -> str:
         payload = {**doc, "created_at": _ensure_utc_datetime(doc.get("created_at"))}

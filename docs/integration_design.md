@@ -33,6 +33,7 @@ flowchart TB
         T_SCH[("schedules\nuq_schedules_active_technician_slot\n(prevents double booking)")]
         T_WAIT[("waiting_list\n(offered/promoted/expired)")]
         T_RESP[("call_responses\n(multi-event per call_id)")]
+        T_CP[("checkpoints / blobs / writes\n(LangGraph PostgresSaver)")]
     end
 
     subgraph MG["MongoDB 7 (Strict $jsonSchema Logs)"]
