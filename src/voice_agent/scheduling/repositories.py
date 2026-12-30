@@ -977,48 +977,97 @@ class PostgresSchedulingRepository:
         new_date: str,
         new_technician_id: str,
         new_slot_code: str,
+        fail_after_release: bool = False,
     ) -> dict[str, Any]:
         """Atomic PostgreSQL reschedule transaction.
 
-        If the new slot triggers `uq_schedules_active_technician_slot`, PostgreSQL
-        automatically rolls back the entire transaction, preserving the old booking.
+        Validates visit and destination technician (active, skill, zone), releases the
+        original slot, inserts the new slot (guarded by `uq_schedules_active_technician_slot`),
+        and updates `visits` inside one transaction. Any failure—including controlled
+        `fail_after_release=True`—rolls back the entire transaction and preserves the
+        original booking.
         """
         import psycopg
 
         with psycopg.connect(self.dsn) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE schedules
-                    SET schedule_status = 'released', released_at = NOW()
-                    WHERE visit_id = %s AND schedule_status IN ('booked', 'held')
-                    """,
-                    (visit_id,),
-                )
-                cur.execute(
-                    """
-                    INSERT INTO schedules (
-                        technician_id, scheduled_date, slot_code, visit_id, schedule_status
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT v.visit_id, v.appliance_type, c.service_zone
+                        FROM visits v
+                        JOIN customers c ON c.customer_id = v.customer_id
+                        WHERE v.visit_id = %s
+                        FOR UPDATE OF v
+                        """,
+                        (visit_id,),
                     )
-                    VALUES (%s, %s, %s, %s, 'booked')
-                    """,
-                    (new_technician_id, new_date, new_slot_code, visit_id),
-                )
-                cur.execute(
-                    """
-                    UPDATE visits
-                    SET technician_id = %s,
-                        scheduled_date = %s,
-                        slot_code = %s,
-                        visit_status = 'scheduled',
-                        updated_at = NOW()
-                    WHERE visit_id = %s
-                    RETURNING visit_id, customer_id, technician_id, scheduled_date, slot_code, visit_status
-                    """,
-                    (new_technician_id, new_date, new_slot_code, visit_id),
-                )
-                row = cur.fetchone()
-            conn.commit()
+                    visit_info = cur.fetchone()
+                    if visit_info is None:
+                        raise KeyError(f"Visit not found: {visit_id}")
+                    _, appliance_type, service_zone = visit_info
+
+                    cur.execute(
+                        """
+                        UPDATE schedules
+                        SET schedule_status = 'released', released_at = NOW()
+                        WHERE visit_id = %s AND schedule_status IN ('booked', 'held')
+                        """,
+                        (visit_id,),
+                    )
+                    if fail_after_release:
+                        raise RuntimeError(
+                            "Simulated transactional failure after releasing old slot."
+                        )
+                    # Enforced by partial unique index `uq_schedules_active_technician_slot`.
+                    cur.execute(
+                        """
+                        INSERT INTO schedules (
+                            technician_id, scheduled_date, slot_code, visit_id, schedule_status
+                        )
+                        VALUES (%s, %s, %s, %s, 'booked')
+                        """,
+                        (new_technician_id, new_date, new_slot_code, visit_id),
+                    )
+                    cur.execute(
+                        """
+                        SELECT technician_id, skills, service_zones, is_active
+                        FROM technicians
+                        WHERE technician_id = %s
+                        """,
+                        (new_technician_id,),
+                    )
+                    tech_row = cur.fetchone()
+                    if tech_row is None or not bool(tech_row[3]):
+                        raise ValueError(f"Destination technician unavailable: {new_technician_id}")
+                    tech_skills = list(tech_row[1] or [])
+                    tech_zones = list(tech_row[2] or [])
+                    if appliance_type not in tech_skills:
+                        raise ValueError(
+                            f"Technician {new_technician_id} lacks skill for {appliance_type}."
+                        )
+                    if service_zone not in tech_zones:
+                        raise ValueError(
+                            f"Technician {new_technician_id} does not serve zone {service_zone}."
+                        )
+                    cur.execute(
+                        """
+                        UPDATE visits
+                        SET technician_id = %s,
+                            scheduled_date = %s,
+                            slot_code = %s,
+                            visit_status = 'scheduled',
+                            updated_at = NOW()
+                        WHERE visit_id = %s
+                        RETURNING visit_id, customer_id, technician_id, scheduled_date, slot_code, visit_status
+                        """,
+                        (new_technician_id, new_date, new_slot_code, visit_id),
+                    )
+                    row = cur.fetchone()
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
         return {
             "visit_id": row[0],
             "customer_id": row[1],

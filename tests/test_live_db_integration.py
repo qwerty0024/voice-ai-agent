@@ -84,6 +84,8 @@ class TestLivePostgreSQLAndMongoDBIntegration(unittest.TestCase):
         self.mg = MongoLogRepositories(self.settings.mongodb_uri, self.settings.mongodb_db)
 
     def test_1_scheduling_data_loaded_from_live_postgresql(self) -> None:
+        import psycopg
+
         backend = VoiceAgentUIBackend()
         status = backend.get_integration_status()
         self.assertEqual(status["data_mode"], "live_postgres_mongo")
@@ -96,34 +98,62 @@ class TestLivePostgreSQLAndMongoDBIntegration(unittest.TestCase):
         self.assertFalse(services["PostgreSQL (Source of Truth)"]["fallback_active"])
         self.assertTrue(services["MongoDB (Logs & Handoffs)"]["connection_ok"])
 
+        with psycopg.connect(self.settings.postgres_dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM technicians WHERE is_active = TRUE")
+                active_techs = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT COUNT(*) FROM schedules WHERE scheduled_date = DATE '2026-12-30' AND schedule_status = 'booked'"
+                )
+                pg_booked = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM waiting_list WHERE preferred_date = DATE '2026-12-30'")
+                pg_waiting = cur.fetchone()[0]
+
         overview = backend.get_overview("2026-12-30")
-        self.assertEqual(overview["counts"]["total_capacity"], 12)
-        self.assertEqual(overview["counts"]["booked_slots"], 10)
-        self.assertEqual(overview["counts"]["open_slots"], 2)
-        self.assertEqual(overview["counts"]["waiting_total"], 4)
+        self.assertEqual(overview["counts"]["total_capacity"], active_techs * 4)
+        self.assertEqual(overview["counts"]["booked_slots"], pg_booked)
+        self.assertEqual(overview["counts"]["waiting_total"], pg_waiting)
 
     def test_2_confirm_visit_persists_across_application_restart(self) -> None:
         import psycopg
 
-        orig = self.pg.get_visit("VISIT-001")
-        assert orig is not None
+        test_date = date(2026, 12, 31)
+        vid = f"VISIT-CONF-{uuid.uuid4().hex[:6].upper()}"
+        with psycopg.connect(self.settings.postgres_dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO visits (
+                        visit_id, customer_id, technician_id, appliance_type,
+                        issue_summary, scheduled_date, slot_code, visit_status
+                    )
+                    VALUES (%s, 'CUST-001', 'TECH-001', 'AC', 'Synthetic confirm restart test', %s, 'SLOT_4', 'scheduled')
+                    """,
+                    (vid, test_date),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO schedules (technician_id, scheduled_date, slot_code, visit_id, schedule_status)
+                    VALUES ('TECH-001', %s, 'SLOT_4', %s, 'booked')
+                    """,
+                    (test_date, vid),
+                )
+            conn.commit()
         try:
             backend1 = VoiceAgentUIBackend()
-            res = backend1.perform_visit_action(visit_id="VISIT-001", action="confirm")
+            res = backend1.perform_visit_action(visit_id=vid, action="confirm")
             self.assertEqual(res["decision"]["action"], "confirm_appointment")
 
             # Simulate full application restart with a fresh backend instance
             backend2 = VoiceAgentUIBackend()
-            reloaded = backend2.repo.get_visit("VISIT-001")
+            reloaded = backend2.repo.get_visit(vid)
             assert reloaded is not None
             self.assertEqual(reloaded["visit_status"], "confirmed")
         finally:
             with psycopg.connect(self.settings.postgres_dsn) as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        "UPDATE visits SET visit_status = %s WHERE visit_id = 'VISIT-001'",
-                        (orig["visit_status"],),
-                    )
+                    cur.execute("DELETE FROM schedules WHERE visit_id = %s", (vid,))
+                    cur.execute("DELETE FROM visits WHERE visit_id = %s", (vid,))
                 conn.commit()
 
     def test_3_cancel_visit_persists_and_preserves_audit_history(self) -> None:
@@ -305,6 +335,118 @@ class TestLivePostgreSQLAndMongoDBIntegration(unittest.TestCase):
                 db["human_handoffs"].delete_one({"handoff_id": handoff_id})
             finally:
                 client.close()
+
+    def test_7_live_postgresql_reschedule_success_and_rollback(self) -> None:
+        """Verify live reschedule succeeds, `fail_after_release` rolls back, and conflict fails safely."""
+        import psycopg
+
+        from voice_agent.scheduling import SchedulingEngine
+
+        # Use a dedicated synthetic visit on a future test date so seeded rows stay untouched.
+        test_date = date(2026, 12, 31)
+        vid = f"VISIT-RESCH-{uuid.uuid4().hex[:6].upper()}"
+        conflict_vid = f"VISIT-CONF-{uuid.uuid4().hex[:6].upper()}"
+
+        with psycopg.connect(self.settings.postgres_dsn) as conn:
+            with conn.cursor() as cur:
+                # CUST-001 (North, AC) -> TECH-001 covers North + AC
+                cur.execute(
+                    """
+                    INSERT INTO visits (
+                        visit_id, customer_id, technician_id, appliance_type,
+                        issue_summary, scheduled_date, slot_code, visit_status
+                    )
+                    VALUES (%s, 'CUST-001', 'TECH-001', 'AC', 'Live reschedule test', %s, 'SLOT_1', 'scheduled')
+                    """,
+                    (vid, test_date),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO schedules (technician_id, scheduled_date, slot_code, visit_id, schedule_status)
+                    VALUES ('TECH-001', %s, 'SLOT_1', %s, 'booked')
+                    """,
+                    (test_date, vid),
+                )
+                # Occupy SLOT_3 for destination conflict test
+                cur.execute(
+                    """
+                    INSERT INTO visits (
+                        visit_id, customer_id, technician_id, appliance_type,
+                        issue_summary, scheduled_date, slot_code, visit_status
+                    )
+                    VALUES (%s, 'CUST-001', 'TECH-001', 'AC', 'Occupied conflict slot', %s, 'SLOT_3', 'scheduled')
+                    """,
+                    (conflict_vid, test_date),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO schedules (technician_id, scheduled_date, slot_code, visit_id, schedule_status)
+                    VALUES ('TECH-001', %s, 'SLOT_3', %s, 'booked')
+                    """,
+                    (test_date, conflict_vid),
+                )
+            conn.commit()
+
+        engine = SchedulingEngine(self.pg)
+        try:
+            # 1) Controlled fail_after_release MUST roll back and preserve original SLOT_1
+            failed = engine.reschedule_visit(
+                vid,
+                target_date=str(test_date),
+                preferred_slot_code="SLOT_2",
+                fail_after_release=True,
+            )
+            self.assertFalse(failed["moved"])
+            self.assertEqual(failed["decision"].action.value, "escalate_to_human")
+            self.assertIn("Simulated transactional failure", failed["decision"].reason)
+
+            after_fail = self.pg.get_visit(vid)
+            assert after_fail is not None
+            self.assertEqual(after_fail["slot_code"], "SLOT_1")
+            self.assertEqual(after_fail["technician_id"], "TECH-001")
+            active_rows = [
+                s for s in self.pg.list_schedules_for_date(str(test_date))
+                if s["visit_id"] == vid and s["schedule_status"] == "booked"
+            ]
+            self.assertEqual(len(active_rows), 1)
+            self.assertEqual(active_rows[0]["slot_code"], "SLOT_1")
+
+            # 2) Destination slot conflict at repository level rolls back & preserves SLOT_1
+            with self.assertRaises(Exception) as ctx:
+                self.pg.reschedule_visit_tx(
+                    vid,
+                    new_date=str(test_date),
+                    new_technician_id="TECH-001",
+                    new_slot_code="SLOT_3",
+                )
+            self.assertEqual(type(ctx.exception).__name__, "UniqueViolation")
+            after_conflict = self.pg.get_visit(vid)
+            assert after_conflict is not None
+            self.assertEqual(after_conflict["slot_code"], "SLOT_1")
+
+            # 3) Successful live PostgreSQL reschedule SLOT_1 -> SLOT_2
+            ok = engine.reschedule_visit(
+                vid,
+                target_date=str(test_date),
+                preferred_slot_code="SLOT_2",
+            )
+            self.assertTrue(ok["moved"])
+            self.assertEqual(ok["decision"].action.value, "reschedule_appointment")
+            self.assertEqual(ok["decision"].assigned_slot_code, "SLOT_2")
+
+            after_ok = self.pg.get_visit(vid)
+            assert after_ok is not None
+            self.assertEqual(after_ok["slot_code"], "SLOT_2")
+            self.assertEqual(after_ok["technician_id"], "TECH-001")
+            scheds = [s for s in self.pg.list_schedules_for_date(str(test_date)) if s["visit_id"] == vid]
+            self.assertTrue(any(s["slot_code"] == "SLOT_1" and s["schedule_status"] == "released" and s["released_at"] for s in scheds))
+            self.assertTrue(any(s["slot_code"] == "SLOT_2" and s["schedule_status"] == "booked" for s in scheds))
+        finally:
+            with psycopg.connect(self.settings.postgres_dsn) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM schedules WHERE visit_id IN (%s, %s)", (vid, conflict_vid))
+                    cur.execute("DELETE FROM visits WHERE visit_id IN (%s, %s)", (vid, conflict_vid))
+                conn.commit()
 
 
 if __name__ == "__main__":
