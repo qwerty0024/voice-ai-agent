@@ -140,7 +140,6 @@ This project intentionally uses **both** databases because booking state and voi
 - [docs/database_design.md](docs/database_design.md) — PostgreSQL ER diagram, unique-slot guards, MongoDB `$jsonSchema`
 - [docs/testing_report.md](docs/testing_report.md) — Full Phase 1–6 test matrix (mock vs real LangGraph vs live DB)
 - [docs/langsmith_traces.md](docs/langsmith_traces.md) — Verified remote LangSmith APAC traces (1 success + 1 failure)
-- [docs/demo_script.md](docs/demo_script.md) — Time-boxed 3-minute demonstration script
 
 ---
 

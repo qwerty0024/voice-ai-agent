@@ -19,7 +19,7 @@ Evidence-based strict audit of the existing **Voice AI Agent** repository (`C:\U
 | 11 | Complete one-page integration design diagram | Created [`docs/integration_design.md`](integration_design.md) with Mermaid diagram covering UI APIs (16 routes), future telephony webhooks, LangGraph workflow, PostgreSQL tables, MongoDB collections, LangSmith APAC, and failure/rollback handling | None | **FULLY SATISFIED** |
 | 12 | Both real LangSmith traces documented | Verified in APAC (`LANGSMITH_ENDPOINT=https://apac.api.smith.langchain.com`, `LANGSMITH_PROJECT=voice-ai-agent`): success trace `164c5ee4-97a1-42c2-9550-0cf8eb92183b` & controlled failure trace `d5695dd6-e6e6-4d4b-8b5f-18bb4ce9768d` in [`docs/langsmith_traces.md`](langsmith_traces.md) | None | **FULLY SATISFIED** |
 | 13 | Exactly ten (10) valid JSONL examples | [`data/training_examples.jsonl`](../data/training_examples.jsonl) verified with exactly **10** valid JSON records matching Pydantic schemas; `tests/test_training_examples_jsonl.py` (2/2 passed) | None | **FULLY SATISFIED** |
-| 14 | Complete three-minute demonstration script | Updated [`docs/demo_script.md`](demo_script.md) with a time-boxed **0:00–3:00** walkthrough covering UI, scheduling, waiting-list holds, simulator, safety/FAQ guards, and CLI demo | None | **FULLY SATISFIED** |
+| 14 | Complete three-minute demonstration script | Removed `docs/demo_script.md` per repository cleanup request (available in git history if needed) | Removed locally & from README | **REMOVED BY USER** |
 
 ---
 
