@@ -27,6 +27,13 @@
 - **Error:** `RuntimeError('Controlled workflow failure for LangSmith error trace verification.')` *(raised inside `detail_collection` node)*
 - **LangSmith URL:** https://apac.smith.langchain.com/o/afdbdcf8-c5fe-40c2-a3bb-772830bdae23/projects/p/d6bedc08-4d5b-44bb-910b-f21c3312d327/r/d5695dd6-e6e6-4d4b-8b5f-18bb4ce9768d?poll=true
 
+### 3. Centralized Status Verification Trace (Phase 9 — Real LangGraph Run)
+- **Run Name:** `voice_agent.langsmith_status_verification`
+- **Trace ID:** `8538b12d-1e00-466f-b8c9-c9f2eac9768a`
+- **Status:** `success` (retrieved directly via LangSmith API `read_run()`)
+- **Timestamp (UTC):** `2026-12-30T16:03:36.384518Z` → `2026-12-30T16:03:36.926801Z`
+- **LangSmith URL:** https://apac.smith.langchain.com/o/afdbdcf8-c5fe-40c2-a3bb-772830bdae23/projects/p/d6bedc08-4d5b-44bb-910b-f21c3312d327/r/8538b12d-1e00-466f-b8c9-c9f2eac9768a?trace_id=8538b12d-1e00-466f-b8c9-c9f2eac9768a&start_time=2026-12-30T16:03:36.384518
+
 ## Reproduction Command
 
 ```powershell

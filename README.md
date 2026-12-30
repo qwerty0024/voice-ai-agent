@@ -4,7 +4,7 @@
 
 An internship project built with **Python 3.12, LangGraph, LangChain, Pydantic, PostgreSQL, MongoDB**, and a zero-dependency **Balanced 3D + Premium SaaS** web console.
 
-> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration with **durable PostgreSQL checkpointing (`PostgresSaver`)**, deterministic scheduling backed by **live PostgreSQL 16 (`PostgresSchedulingRepository`)** (including atomic `reschedule_visit_tx` with `fail_after_release` rollback & skill/zone validation), **live MongoDB 7 (`MongoLogRepositories`)** with restart hydration, **real remote LangSmith APAC traces**, and **live Gemini (`gemini-3.5-flash-lite`) multilingual extraction** are verified (**98 passed, 0 failed, 0 skipped**). Set `VOICE_AGENT_DATA_MODE=memory` or `VOICE_AGENT_CHECKPOINTER=memory` for explicit offline/demo `MemorySaver` mode.
+> **Honest Integration Status:** All core workflows, real compiled LangGraph `StateGraph` orchestration with **durable PostgreSQL checkpointing (`PostgresSaver`)**, deterministic scheduling backed by **live PostgreSQL 16 (`PostgresSchedulingRepository`)** (including atomic `reschedule_visit_tx` with `fail_after_release` rollback & skill/zone validation), **live MongoDB 7 (`MongoLogRepositories`)** with restart hydration, **centralized LangSmith APAC tracing status (`configured` / `enabled` / `verified` / `disabled` / `error`)**, and **live Gemini (`gemini-3.5-flash-lite`) multilingual extraction** are verified (**105 passed, 0 failed, 0 skipped**). Set `VOICE_AGENT_DATA_MODE=memory` or `VOICE_AGENT_CHECKPOINTER=memory` for explicit offline/demo `MemorySaver` mode.
 
 ---
 

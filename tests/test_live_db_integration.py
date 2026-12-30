@@ -159,38 +159,49 @@ class TestLivePostgreSQLAndMongoDBIntegration(unittest.TestCase):
     def test_3_cancel_visit_persists_and_preserves_audit_history(self) -> None:
         import psycopg
 
-        orig = self.pg.get_visit("VISIT-002")
-        assert orig is not None
+        test_date = date(2026, 12, 31)
+        vid = f"VISIT-CANC-{uuid.uuid4().hex[:6].upper()}"
+        with psycopg.connect(self.settings.postgres_dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO visits (
+                        visit_id, customer_id, technician_id, appliance_type,
+                        issue_summary, scheduled_date, slot_code, visit_status
+                    )
+                    VALUES (%s, 'CUST-001', 'TECH-001', 'AC', 'Synthetic cancel audit test', %s, 'SLOT_3', 'scheduled')
+                    """,
+                    (vid, test_date),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO schedules (technician_id, scheduled_date, slot_code, visit_id, schedule_status)
+                    VALUES ('TECH-001', %s, 'SLOT_3', %s, 'booked')
+                    """,
+                    (test_date, vid),
+                )
+            conn.commit()
         try:
             backend1 = VoiceAgentUIBackend()
-            res = backend1.perform_visit_action(visit_id="VISIT-002", action="cancel")
+            res = backend1.perform_visit_action(visit_id=vid, action="cancel")
             self.assertEqual(res["decision"]["action"], "cancel_and_release_slot")
 
             backend2 = VoiceAgentUIBackend()
-            reloaded = backend2.repo.get_visit("VISIT-002")
+            reloaded = backend2.repo.get_visit(vid)
             assert reloaded is not None
             self.assertEqual(reloaded["visit_status"], "cancelled")
 
             audit_rows = [
-                s for s in backend2.repo.list_schedules_for_date("2026-12-30")
-                if s["visit_id"] == "VISIT-002"
+                s for s in backend2.repo.list_schedules_for_date(str(test_date))
+                if s["visit_id"] == vid
             ]
             self.assertGreaterEqual(len(audit_rows), 1)
             self.assertTrue(any(r["schedule_status"] == "released" and r["released_at"] for r in audit_rows))
         finally:
             with psycopg.connect(self.settings.postgres_dsn) as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        "UPDATE visits SET visit_status = %s WHERE visit_id = 'VISIT-002'",
-                        (orig["visit_status"],),
-                    )
-                    cur.execute(
-                        """
-                        UPDATE schedules
-                        SET schedule_status = 'booked', released_at = NULL
-                        WHERE visit_id = 'VISIT-002' AND schedule_status = 'released'
-                        """
-                    )
+                    cur.execute("DELETE FROM schedules WHERE visit_id = %s", (vid,))
+                    cur.execute("DELETE FROM visits WHERE visit_id = %s", (vid,))
                 conn.commit()
 
     def test_4_concurrent_bookings_cannot_double_book(self) -> None:

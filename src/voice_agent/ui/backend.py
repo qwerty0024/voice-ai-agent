@@ -531,6 +531,7 @@ class VoiceAgentUIBackend:
             "service_date": self.service_date,
             "data_mode": self.data_mode,
             "repository_selected": self.repository_name,
+            "langsmith": langsmith,
             "slots_per_technician": SLOTS_PER_TECHNICIAN,
             "slot_windows": {k: f"{v[0]}-{v[1]}" for k, v in DAILY_SLOT_WINDOWS.items()},
             "services": [
@@ -628,9 +629,16 @@ class VoiceAgentUIBackend:
                 },
                 {
                     "name": "LangSmith Tracing",
-                    "status": "active" if langsmith["remote_upload_active"] else "local_only",
+                    "status": langsmith["status"],
                     "mode": langsmith["trace_mode"],
-                    "detail": f"Project: {langsmith['project']}. API key configured: {langsmith['api_key_configured']}.",
+                    "configured": langsmith["configured"],
+                    "enabled": langsmith["enabled"],
+                    "verified": langsmith["verified"],
+                    "endpoint": langsmith["endpoint"],
+                    "error": langsmith["error"],
+                    "last_verified_run_id": langsmith["last_verified_run_id"],
+                    "last_verified_url": langsmith["last_verified_url"],
+                    "detail": langsmith["detail"],
                 },
                 {
                     "name": "Voice / Telephony",

@@ -10,9 +10,9 @@ Executed with **CPython 3.12.13** inside `.venv` against running Docker containe
 
 | Metric | Result |
 | --- | ---: |
-| **Previous Baseline** | `97 passed, 0 failed, 0 skipped` |
-| **Added Live PG Reschedule/Rollback Regression (`test_7`)** | `1 passed, 0 failed, 0 skipped` |
-| **Current Total** | **98 passed, 0 failed, 0 skipped** |
+| **Previous Baseline** | `98 passed, 0 failed, 0 skipped` |
+| **New LangSmith Observability Suite (`test_langsmith_observability.py`)** | `7 passed, 0 failed, 0 skipped` |
+| **Current Total** | **105 passed, 0 failed, 0 skipped** |
 
 *(Mock/deterministic unit tests are clearly separated from live database, LangSmith, and Gemini API verification below.)*
 
@@ -32,6 +32,7 @@ Executed with **CPython 3.12.13** inside `.venv` against running Docker containe
 | `test_llm_providers_and_errors.py` | 7 | 0 | Offline / mocked LLM errors | OpenAI/Gemini provider config, aliases, missing key, invalid-key redaction, `TimeoutError`, `ValidationError` fallback to human review |
 | `test_live_db_integration.py` | **8** | 0 | **Live PG + Live MongoDB + Fallback** | Real `PostgresSchedulingRepository` load vs live SQL counts, synthetic confirm/cancel persistence across restart, audit history, concurrent double-booking prevention, waiting-list hold & atomic accept, MongoDB transcript/handoff restart hydration, live reschedule + `fail_after_release` rollback + `UniqueViolation` conflict, honest disconnection fallback |
 | `test_phase7_durable_checkpointing.py` | **5** | 0 | **Live PG PostgresSaver + Fallback** | Idempotent checkpoint tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`), clarification interrupt→restart→resume state preservation, safety handoff interrupt→restart→resume, concurrent thread isolation, explicit `MemorySaver` offline fallback |
+| `test_langsmith_observability.py` | **7** | 0 | Offline / mocked LangSmith + UI consistency | Missing key (`disabled`), flag off (`configured`), invalid key redaction (`error`), network failure (`error`), remote verify (`verified`), local fallback, single-source status consistency across `/api/status`, Status & KB, and Activity Logs |
 
 ## Live Gemini Extraction Verification (`gemini-3.5-flash-lite`)
 

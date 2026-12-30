@@ -271,14 +271,14 @@
 
           <!-- Call History & Activity Logs -->
           <section id="page-activity" class="dash-page">
-            <p class="page-lead">Unified chronological activity log from simulated decisions and local traces (remote LangSmith inactive until configured in <code>.env</code>).</p>
+            <p class="page-lead" id="activity-lead">Unified chronological activity log from decisions and workflow traces.</p>
             <div class="split-2">
               <article class="s-card">
                 <div class="s-card-head"><h2>Decision History</h2><span class="s-muted">From MongoDB / active decision store</span></div>
                 <div id="activity-decisions" class="stack"></div>
               </article>
               <article class="s-card">
-                <div class="s-card-head"><h2>Workflow Trace Log</h2><span class="pill pill-grey">local_structured_log</span></div>
+                <div class="s-card-head"><h2>Workflow Trace Log</h2><span id="activity-trace-pill" class="pill pill-grey">Checking…</span></div>
                 <div id="trace-log-list" class="stack"></div>
               </article>
             </div>

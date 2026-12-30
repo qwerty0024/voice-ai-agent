@@ -489,9 +489,30 @@ async function loadHandoffs() {
     .join("");
 }
 
+function langsmithBadgeClass(status) {
+  if (status === "verified" || status === "enabled") return "pill-blue";
+  if (status === "error") return "pill-alert";
+  return "pill-grey";
+}
+
+function renderActivityTracingHeader(langsmith) {
+  const pill = document.getElementById("activity-trace-pill");
+  const lead = document.getElementById("activity-lead");
+  if (!langsmith) return;
+  if (pill) {
+    pill.textContent = `${langsmith.trace_mode} · ${langsmith.status}`;
+    pill.className = `pill ${langsmithBadgeClass(langsmith.status)}`;
+    pill.title = langsmith.detail || "";
+  }
+  if (lead) {
+    lead.textContent = `Unified chronological activity log from decisions and workflow traces. LangSmith (${langsmith.status}): ${langsmith.detail}`;
+  }
+}
+
 async function loadActivityLogs() {
   const [ov, st] = await Promise.all([api("/api/overview"), api("/api/status")]);
   updateGlobalModeBadge(st);
+  renderActivityTracingHeader(st.langsmith);
   document.getElementById("activity-decisions").innerHTML = ov.recent_decisions.length
     ? ov.recent_decisions
         .map((d) => `<div class="log-item"><span class="pill ${lightPill(d.action)}">${esc(d.action)}</span> ${esc(d.reason)}</div>`)
